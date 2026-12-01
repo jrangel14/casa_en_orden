@@ -38,6 +38,9 @@ Reglas de estado:
   saldo > 0 → le deben; saldo < 0 → debe. Solo cuenta registros con estado = 1.
 - `vw_permisos_miembro` (hogar_id, usuario_id, rol, permiso). Miembro, rol, rol_permiso y permiso con estado = 1.
 - `fn_tiene_permiso(usuario_id, hogar_id, 'modulo.accion') → boolean`. Mismas condiciones que la vista.
+- En la API las vistas se leen con modelos Sequelize de solo lectura: `VwSaldoMiembro` y `VwPermisoMiembro`
+  (`src/models/vw-*.model.ts`). La API no llama a `fn_tiene_permiso`: consulta `VwPermisoMiembro`, que
+  aplica las mismas condiciones (D-44).
 - Las vistas usan `security_invoker = true`.
 - `fn_actualizar_fecha()` trigger de `fecha_actualizacion` (usuarios, perfiles, hogares, servicios_recurrentes, gastos).
 

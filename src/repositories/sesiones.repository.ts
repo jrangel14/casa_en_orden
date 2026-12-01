@@ -1,4 +1,4 @@
-import { fn, literal, type FindAttributeOptions, type WhereOptions } from 'sequelize';
+import { fn, type FindAttributeOptions, type WhereOptions } from 'sequelize';
 import type { OpcionesTx } from '../db/sequelize.js';
 import { Sesion } from '../models/index.js';
 
@@ -14,18 +14,29 @@ export type SesionInfo = {
   reemplazadaPorId: string | null;
 };
 
-const ATRIBUTOS: FindAttributeOptions = [
-  'id',
-  'usuarioId',
-  'revocadaEn',
-  'reemplazadaPorId',
-  [literal(`("Sesion"."expira_en" <= now())`), 'expirada'],
-  [literal(`extract(epoch FROM now() - "Sesion"."revocada_en")::float8`), 'segundosDesdeRevocacion'],
-];
+// Se trae la hora de la base junto con la fila: vencimiento y segundos desde la revocación se miden con el
+// reloj de Postgres, no con el del servidor de la API (D-21).
+const ATRIBUTOS: FindAttributeOptions = ['id', 'usuarioId', 'expiraEn', 'revocadaEn', 'reemplazadaPorId', [fn('now'), 'ahoraDb']];
 
-async function buscar(where: WhereOptions<Sesion>, transaction: OpcionesTx['transaction']) {
-  const fila = await Sesion.findOne({ where, attributes: ATRIBUTOS, raw: true, transaction });
-  return (fila as unknown as SesionInfo | null) ?? undefined;
+async function buscar(where: WhereOptions<Sesion>, transaction: OpcionesTx['transaction']): Promise<SesionInfo | undefined> {
+  const fila = (await Sesion.findOne({ where, attributes: ATRIBUTOS, raw: true, transaction })) as unknown as {
+    id: string;
+    usuarioId: string;
+    expiraEn: Date;
+    revocadaEn: Date | null;
+    reemplazadaPorId: string | null;
+    ahoraDb: Date;
+  } | null;
+  if (!fila) return undefined;
+  const ahora = fila.ahoraDb.getTime();
+  return {
+    id: fila.id,
+    usuarioId: fila.usuarioId,
+    expirada: fila.expiraEn.getTime() <= ahora,
+    revocadaEn: fila.revocadaEn,
+    segundosDesdeRevocacion: fila.revocadaEn ? (ahora - fila.revocadaEn.getTime()) / 1000 : null,
+    reemplazadaPorId: fila.reemplazadaPorId,
+  };
 }
 
 export const sesionesRepository = {

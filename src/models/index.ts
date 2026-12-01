@@ -20,6 +20,9 @@ import { GastoReparto } from './gasto-reparto.model.js';
 import { Liquidacion } from './liquidacion.model.js';
 import { NotificacionEnviada } from './notificacion-enviada.model.js';
 import { Auditoria } from './auditoria.model.js';
+// Vistas (solo lectura).
+import { VwSaldoMiembro } from './vw-saldo-miembro.model.js';
+import { VwPermisoMiembro } from './vw-permiso-miembro.model.js';
 
 // ---- Seguridad ----
 Usuario.hasOne(Perfil, { as: 'perfil', foreignKey: 'usuarioId' });
@@ -103,7 +106,12 @@ Hogar.hasMany(Auditoria, { as: 'auditoria', foreignKey: 'hogarId' });
 Auditoria.belongsTo(Hogar, { as: 'hogar', foreignKey: 'hogarId' });
 Auditoria.belongsTo(Usuario, { as: 'usuario', foreignKey: 'usuarioId' });
 
+// ---- Vistas ----
+VwSaldoMiembro.belongsTo(Perfil, { as: 'perfil', foreignKey: 'usuarioId', targetKey: 'usuarioId', constraints: false });
+
 export {
+  VwSaldoMiembro,
+  VwPermisoMiembro,
   Usuario,
   Perfil,
   Rol,

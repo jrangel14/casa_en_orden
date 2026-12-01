@@ -1,13 +1,12 @@
-import { QueryTypes } from 'sequelize';
-import { sequelize } from '../db/sequelize.js';
+import { VwPermisoMiembro } from '../models/index.js';
 
 export const permisosRepository = {
-  /** fn_tiene_permiso: miembro activo del hogar cuyo rol (activo) incluye el permiso 'modulo.accion'. */
+  /**
+   * ¿El usuario es miembro activo del hogar y su rol (activo) incluye el permiso 'modulo.accion'?
+   * Se lee de la vista `vw_permisos_miembro` (modelo VwPermisoMiembro), que aplica exactamente las mismas
+   * condiciones que la función `fn_tiene_permiso` de la base.
+   */
   async tienePermiso(usuarioId: string, hogarId: string, permiso: string) {
-    const [fila] = await sequelize.query<{ tiene: boolean }>(
-      'SELECT fn_tiene_permiso(:usuarioId, :hogarId, :permiso) AS tiene',
-      { replacements: { usuarioId, hogarId, permiso }, type: QueryTypes.SELECT },
-    );
-    return fila?.tiene === true;
+    return (await VwPermisoMiembro.count({ where: { usuarioId, hogarId, permiso } })) > 0;
   },
 };

@@ -12,8 +12,10 @@ Modelo de datos: `docs/modelo-datos.md` · Avance: `docs/plan-backend.md`. Léel
 
 - Node.js 26 LTS · Express 5 · TypeScript (strict, ESM, `module: NodeNext`) · npm (NO usar pnpm ni yarn)
 - PostgreSQL en Supabase (proyecto `CasaEnOrden`, ref `hwagtxbihitashmmvshc`, us-east-1)
-- Acceso a datos: **Sequelize 6** (modelos TypeScript sobre las tablas existentes; `pg` solo como driver).
-  NUNCA `sync()`: el esquema lo manejan las migraciones SQL. No se usa Prisma.
+- Acceso a datos: **100 % Sequelize 6** con modelos TypeScript sobre las tablas y vistas existentes
+  (`pg` solo como driver). **Prohibido** `sequelize.query` y `literal()` en `src/`: todo con modelos y la
+  API de Sequelize (`fn`, `col`, `Op`, `where`). NUNCA `sync()`: el esquema lo manejan las migraciones SQL.
+  No se usa Prisma.
 - Validación: Zod 4 · Logs: pino · Seguridad: helmet, cors
 - Auth propia: JWT (access corto + refresh opaco con rotación en tabla `sesiones`, guardado como
   HMAC-SHA256), contraseñas argon2id, `express-rate-limit` por IP
@@ -47,7 +49,8 @@ src/
 ├─ controllers/            <modulo>.controller.ts — solo HTTP (req/res)
 ├─ services/               <modulo>.service.ts — reglas de negocio
 ├─ repositories/           <modulo>.repository.ts — ÚNICO lugar que accede a datos; devuelven objetos planos
-├─ models/                 un modelo Sequelize por tabla (<tabla>.model.ts); index.ts con TODAS las asociaciones
+├─ models/                 un modelo Sequelize por tabla (<tabla>.model.ts) y por vista (vw-*.model.ts, solo
+│                          lectura); index.ts con TODAS las asociaciones
 ├─ schemas/                <modulo>.schema.ts — esquemas Zod de entrada (los usa `validate` en las rutas)
 ├─ middlewares/            autenticar, autorizar, validate, limitar-peticiones, error-handler, not-found
 ├─ errors/                 AppError, NoEncontradoError, NoAutorizadoError, ProhibidoError
@@ -62,7 +65,7 @@ src/
 
 Reglas de capas (las detalla `.claude/rules/`):
 - Controllers no importan `db/` ni `models/`. Services no importan `express` ni `models/`. Solo repositories
-  usan los modelos o `sequelize.query`, y devuelven objetos planos (nunca instancias del modelo).
+  usan los modelos, y devuelven objetos planos (nunca instancias del modelo).
 - Importar los modelos siempre desde `models/index.js` (ahí se registran las asociaciones).
 - Transacciones: `sequelize.transaction(async (transaction) => …)` en los services; los repositories
   reciben `{ transaction }` opcional (`OpcionesTx`).
@@ -88,12 +91,18 @@ Reglas de capas (las detalla `.claude/rules/`):
   lógica de reparto vive en `utils/reparto.ts` (funciones puras con pruebas en `tests/unit/`).
 - `gastos_reparto` tiene UNIQUE `(gasto_id, usuario_id)` que incluye filas inactivas: al editar, actualizar
   la fila existente (valor y estado 1), nunca insertar otra; a quien ya no participa, estado -1.
-- Saldos: leer `vw_saldos_miembros` (no se guardan). Permisos: `fn_tiene_permiso(usuario, hogar, 'modulo.accion')`
-  o `vw_permisos_miembro`.
+- Saldos: modelo `VwSaldoMiembro` (vista `vw_saldos_miembros`; los saldos no se guardan). Permisos: modelo
+  `VwPermisoMiembro` (vista `vw_permisos_miembro`, mismas condiciones que `fn_tiene_permiso`): tener el
+  permiso = existe la fila. Las vistas son modelos de **solo lectura**: sin `defaultScope` y nunca se escriben.
 - Correos siempre en minúsculas. Tokens (sesión, verificación) se guardan como hash, nunca en claro.
-- Vistas (`vw_saldos_miembros`, `vw_permisos_miembro`) y `fn_tiene_permiso`: `sequelize.query` con
-  `replacements` y `QueryTypes.SELECT`. Jamás concatenar valores en el SQL; en un `literal()`, usar
-  `sequelize.escape()`.
+- **Sin SQL a mano**: nada de `sequelize.query`, `literal()` ni `sequelize.escape()` en `src/`. Agregaciones
+  con `fn('sum', col(...))` + `group`; comparaciones con `Op`. Lo que no se pueda expresar así se calcula en
+  TypeScript (p. ej. ordenar o acumular) o se agrega como vista en una migración y se lee con su modelo.
+- **Hora de la base** (D-21) sin SQL: atributo `[fn('now'), 'ahoraDb']` en la misma consulta de la fila, o
+  `tiempoRepository.ahora()` cuando no hay fila (p. ej. antes de un INSERT). Las comparaciones de tiempo
+  se hacen en TypeScript contra esa hora. `bloqueado_hasta = 'infinity'` llega como `Infinity`.
+- Actualizaciones "con fórmula" (contadores, ajustes): leer la fila con `lock: Transaction.LOCK.UPDATE`
+  dentro de la transacción, calcular y escribir el valor final.
 - RLS está activo SIN políticas en todas las tablas (bloquea la API pública de Supabase). La API se
   conecta con el usuario de la base y no le aplica. No crear políticas ni usar las llaves anon.
 - Cambios de esquema: nueva migración SQL en `supabase/migrations/AAAAMMDDHHMMSS_descripcion.sql`

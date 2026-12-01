@@ -1,5 +1,7 @@
-import { QueryTypes } from 'sequelize';
-import { sequelize, type OpcionesTx } from '../db/sequelize.js';
+import { col, fn, Op } from 'sequelize';
+import type { OpcionesTx } from '../db/sequelize.js';
+import { Gasto, GastoReparto, Liquidacion, MiembroHogar, Perfil, VwSaldoMiembro } from '../models/index.js';
+import { sumarMeses } from '../utils/fechas.js';
 
 export type SaldoMiembroDatos = {
   usuarioId: string;
@@ -22,101 +24,119 @@ export type SaldoMensualFila = {
   acumuladoCop: number;
 };
 
-// Los montos llegan de Postgres como bigint (texto): se convierten a number (seguros hasta 9·10^15).
+type Movimiento = { pagado: number; corresponde: number; entregado: number; recibido: number };
+
+// Las sumas llegan de Postgres como bigint (texto): se convierten a number (seguros hasta 9·10^15).
 const n = (v: unknown) => Number(v ?? 0);
+const neto = (m: Movimiento) => m.pagado - m.corresponde + m.entregado - m.recibido;
 
 export const saldosRepository = {
   /**
-   * Saldo acumulado de cada miembro activo (vw_saldos_miembros): saldo > 0 → le deben; < 0 → debe.
-   * saldo = pagado − le corresponde + entregado − recibido.
+   * Saldo acumulado de cada miembro activo, desde la vista `vw_saldos_miembros` (modelo VwSaldoMiembro):
+   * saldo = pagado − le corresponde + entregado − recibido; > 0 le deben, < 0 debe.
    */
   async porMiembro(hogarId: string, { transaction }: OpcionesTx = {}): Promise<SaldoMiembroDatos[]> {
-    const filas = await sequelize.query<Record<string, unknown>>(
-      `SELECT s.usuario_id, p.nombres, s.pagado_cop, s.le_corresponde_cop, s.entregado_cop, s.recibido_cop, s.saldo_cop
-         FROM vw_saldos_miembros s
-         LEFT JOIN perfiles p ON p.usuario_id = s.usuario_id
-        WHERE s.hogar_id = :hogarId
-        ORDER BY s.saldo_cop DESC, p.nombres`,
-      { replacements: { hogarId }, type: QueryTypes.SELECT, transaction },
-    );
-    return filas.map((f) => ({
-      usuarioId: f.usuario_id as string,
-      nombres: (f.nombres as string | null) ?? null,
-      pagadoCop: n(f.pagado_cop),
-      leCorrespondeCop: n(f.le_corresponde_cop),
-      entregadoCop: n(f.entregado_cop),
-      recibidoCop: n(f.recibido_cop),
-      saldoCop: n(f.saldo_cop),
-    }));
+    const filas = await VwSaldoMiembro.findAll({
+      where: { hogarId },
+      include: [{ model: Perfil.scope('todos'), as: 'perfil', required: false, attributes: ['nombres'] }],
+      transaction,
+    });
+    return filas
+      .map((f) => ({
+        usuarioId: f.usuarioId,
+        nombres: f.perfil?.nombres ?? null,
+        pagadoCop: n(f.pagadoCop),
+        leCorrespondeCop: n(f.leCorrespondeCop),
+        entregadoCop: n(f.entregadoCop),
+        recibidoCop: n(f.recibidoCop),
+        saldoCop: n(f.saldoCop),
+      }))
+      .sort((a, b) => b.saldoCop - a.saldoCop || (a.nombres ?? '').localeCompare(b.nombres ?? '', 'es'));
   },
 
   /**
-   * Movimiento por mes y saldo acumulado de cada miembro activo, de `desde` a `hasta` (primeros días de
-   * mes, 'AAAA-MM-01'), en UNA consulta. Gastos por `periodo`; liquidaciones por el mes de
-   * `fecha_liquidacion`. El acumulado parte del saldo de todo lo anterior a `desde`. Misma fórmula y
-   * mismos filtros de estado que vw_saldos_miembros, así que en `hasta` = mes actual coincide con ella.
+   * Movimiento por mes y saldo acumulado de cada miembro activo, de `desde` a `hasta` ('AAAA-MM-01').
+   * Con modelos Sequelize: 5 consultas FIJAS (no dependen de cuántos meses o miembros haya): pagado y
+   * "le corresponde" por `periodo` del gasto, entregado y recibido por el mes de `fecha_liquidacion`, y
+   * los miembros activos. El acumulado parte de todo lo anterior a `desde`; los mismos filtros de estado
+   * que vw_saldos_miembros, así que en el mes actual coincide con ella.
    */
   async mensual(hogarId: string, desde: string, hasta: string): Promise<SaldoMensualFila[]> {
-    const filas = await sequelize.query<Record<string, unknown>>(
-      `WITH meses AS (
-         SELECT generate_series(CAST(:desde AS date), CAST(:hasta AS date), interval '1 month')::date AS mes
-       ),
-       miembros AS (
-         SELECT usuario_id FROM miembros_hogar WHERE hogar_id = :hogarId AND estado = 1
-       ),
-       eventos AS (
-         SELECT g.pagado_por_id AS usuario_id, g.periodo AS mes,
-                g.valor_cop::bigint AS pagado, 0::bigint AS corresponde, 0::bigint AS entregado, 0::bigint AS recibido
-           FROM gastos g
-          WHERE g.hogar_id = :hogarId AND g.estado = 1 AND g.periodo <= CAST(:hasta AS date)
-         UNION ALL
-         SELECT r.usuario_id, g.periodo, 0, r.valor_cop, 0, 0
-           FROM gastos_reparto r
-           JOIN gastos g ON g.hogar_id = r.hogar_id AND g.id = r.gasto_id
-          WHERE r.hogar_id = :hogarId AND r.estado = 1 AND g.estado = 1 AND g.periodo <= CAST(:hasta AS date)
-         UNION ALL
-         SELECT l.de_usuario_id, date_trunc('month', l.fecha_liquidacion)::date, 0, 0, l.valor_cop, 0
-           FROM liquidaciones l
-          WHERE l.hogar_id = :hogarId AND l.estado = 1
-            AND l.fecha_liquidacion < CAST(:hasta AS date) + interval '1 month'
-         UNION ALL
-         SELECT l.para_usuario_id, date_trunc('month', l.fecha_liquidacion)::date, 0, 0, 0, l.valor_cop
-           FROM liquidaciones l
-          WHERE l.hogar_id = :hogarId AND l.estado = 1
-            AND l.fecha_liquidacion < CAST(:hasta AS date) + interval '1 month'
-       ),
-       movimientos AS (
-         SELECT usuario_id, mes, sum(pagado) AS pagado, sum(corresponde) AS corresponde,
-                sum(entregado) AS entregado, sum(recibido) AS recibido,
-                sum(pagado - corresponde + entregado - recibido) AS movimiento
-           FROM eventos GROUP BY usuario_id, mes
-       ),
-       previo AS (
-         SELECT usuario_id, sum(movimiento) AS saldo FROM movimientos
-          WHERE mes < CAST(:desde AS date) GROUP BY usuario_id
-       )
-       SELECT to_char(m.mes, 'YYYY-MM') AS periodo, mi.usuario_id,
-              COALESCE(mv.pagado, 0) AS pagado, COALESCE(mv.corresponde, 0) AS corresponde,
-              COALESCE(mv.entregado, 0) AS entregado, COALESCE(mv.recibido, 0) AS recibido,
-              COALESCE(mv.movimiento, 0) AS movimiento,
-              COALESCE(p.saldo, 0)
-                + sum(COALESCE(mv.movimiento, 0)) OVER (PARTITION BY mi.usuario_id ORDER BY m.mes) AS acumulado
-         FROM meses m
-        CROSS JOIN miembros mi
-         LEFT JOIN movimientos mv ON mv.usuario_id = mi.usuario_id AND mv.mes = m.mes
-         LEFT JOIN previo p ON p.usuario_id = mi.usuario_id
-        ORDER BY m.mes, mi.usuario_id`,
-      { replacements: { hogarId, desde, hasta }, type: QueryTypes.SELECT },
-    );
-    return filas.map((f) => ({
-      periodo: f.periodo as string,
-      usuarioId: f.usuario_id as string,
-      pagadoCop: n(f.pagado),
-      leCorrespondeCop: n(f.corresponde),
-      entregadoCop: n(f.entregado),
-      recibidoCop: n(f.recibido),
-      movimientoCop: n(f.movimiento),
-      acumuladoCop: n(f.acumulado),
-    }));
+    const mesSiguiente = `${sumarMeses(hasta.slice(0, 7), 1)}-01`;
+    const mesLiquidacion = fn('to_char', col('fecha_liquidacion'), 'YYYY-MM');
+
+    const [pagados, correspondidos, entregados, recibidos, miembros] = await Promise.all([
+      Gasto.findAll({
+        where: { hogarId, periodo: { [Op.lte]: hasta } },
+        attributes: ['pagadoPorId', 'periodo', [fn('sum', col('valor_cop')), 'total']],
+        group: ['pagado_por_id', 'periodo'],
+        raw: true,
+      }) as unknown as Promise<{ pagadoPorId: string; periodo: string; total: string }[]>,
+      GastoReparto.findAll({
+        where: { hogarId },
+        attributes: ['usuarioId', [col('gasto.periodo'), 'periodo'], [fn('sum', col('GastoReparto.valor_cop')), 'total']],
+        include: [{ model: Gasto, as: 'gasto', attributes: [], required: true, where: { periodo: { [Op.lte]: hasta } } }],
+        group: [col('GastoReparto.usuario_id'), col('gasto.periodo')],
+        raw: true,
+      }) as unknown as Promise<{ usuarioId: string; periodo: string; total: string }[]>,
+      Liquidacion.findAll({
+        where: { hogarId, fechaLiquidacion: { [Op.lt]: mesSiguiente } },
+        attributes: ['deUsuarioId', [mesLiquidacion, 'mes'], [fn('sum', col('valor_cop')), 'total']],
+        group: ['de_usuario_id', mesLiquidacion],
+        raw: true,
+      }) as unknown as Promise<{ deUsuarioId: string; mes: string; total: string }[]>,
+      Liquidacion.findAll({
+        where: { hogarId, fechaLiquidacion: { [Op.lt]: mesSiguiente } },
+        attributes: ['paraUsuarioId', [mesLiquidacion, 'mes'], [fn('sum', col('valor_cop')), 'total']],
+        group: ['para_usuario_id', mesLiquidacion],
+        raw: true,
+      }) as unknown as Promise<{ paraUsuarioId: string; mes: string; total: string }[]>,
+      MiembroHogar.findAll({ where: { hogarId }, attributes: ['usuarioId'], order: [['usuarioId', 'ASC']], raw: true }),
+    ]);
+
+    // Movimientos por (usuario, mes 'AAAA-MM').
+    const movimientos = new Map<string, Movimiento>();
+    const sumar = (usuarioId: string, mes: string, campo: keyof Movimiento, valor: unknown) => {
+      const clave = `${usuarioId}|${mes}`;
+      const m = movimientos.get(clave) ?? { pagado: 0, corresponde: 0, entregado: 0, recibido: 0 };
+      m[campo] += n(valor);
+      movimientos.set(clave, m);
+    };
+    for (const p of pagados) sumar(p.pagadoPorId, p.periodo.slice(0, 7), 'pagado', p.total);
+    for (const c of correspondidos) sumar(c.usuarioId, String(c.periodo).slice(0, 7), 'corresponde', c.total);
+    for (const e of entregados) sumar(e.deUsuarioId, e.mes, 'entregado', e.total);
+    for (const r of recibidos) sumar(r.paraUsuarioId, r.mes, 'recibido', r.total);
+
+    const mesDesde = desde.slice(0, 7);
+    const mesHasta = hasta.slice(0, 7);
+    const meses: string[] = [];
+    for (let m = mesDesde; m <= mesHasta; m = sumarMeses(m, 1)) meses.push(m);
+
+    // Acumulado inicial de cada miembro: todo lo anterior a `desde`.
+    const acumulado = new Map<string, number>();
+    for (const [clave, mov] of movimientos) {
+      const [usuarioId, mes] = clave.split('|') as [string, string];
+      if (mes < mesDesde) acumulado.set(usuarioId, (acumulado.get(usuarioId) ?? 0) + neto(mov));
+    }
+
+    const filas: SaldoMensualFila[] = [];
+    for (const mes of meses) {
+      for (const { usuarioId } of miembros) {
+        const mov = movimientos.get(`${usuarioId}|${mes}`) ?? { pagado: 0, corresponde: 0, entregado: 0, recibido: 0 };
+        const total = (acumulado.get(usuarioId) ?? 0) + neto(mov);
+        acumulado.set(usuarioId, total);
+        filas.push({
+          periodo: mes,
+          usuarioId,
+          pagadoCop: mov.pagado,
+          leCorrespondeCop: mov.corresponde,
+          entregadoCop: mov.entregado,
+          recibidoCop: mov.recibido,
+          movimientoCop: neto(mov),
+          acumuladoCop: total,
+        });
+      }
+    }
+    return filas;
   },
 };
