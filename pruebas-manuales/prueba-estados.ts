@@ -1,0 +1,24 @@
+// Reglas de estado (D-28). Se copia a src/ para ejecutarla.
+import { literal } from 'sequelize';
+import { sequelize } from './db/sequelize.js';
+import { Usuario } from './models/index.js';
+import { ESTADO } from './constants/estado.js';
+const API = (process.env.API ?? 'http://localhost:3001/api/v1') + '/auth';
+const post = async (p: string, body: unknown) => { const r = await fetch(API + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { s: r.status, j: (await r.json().catch(() => null)) as any }; };
+let fallos = 0; const ok = (n: string, c: boolean, i = '') => { if (!c) fallos++; console.log(`${c ? '✔' : '✘'} ${n}${i ? '  → ' + i : ''}`); };
+const correo = `prueba.estado+${Date.now()}@casaenorden.test`, contrasena = 'ClaveSegura123';
+const reg = (await post('/registro', { correo, contrasena, nombres: 'Estado' })).j;
+const u = await Usuario.findOne({ where: { correo }, attributes: ['id', 'estado', 'correoVerificadoEn'], raw: true });
+ok('registro: estado 1 y correo_verificado_en NULL', u?.estado === 1 && u?.correoVerificadoEn === null);
+ok('pendiente de verificar SÍ puede iniciar sesión', (await post('/login', { correo, contrasena })).s === 200);
+await Usuario.update({ bloqueadoHasta: literal(`'infinity'`) as any }, { where: { correo } });
+let x = await post('/login', { correo, contrasena });
+ok("bloqueado_hasta = 'infinity' → 423 indefinido", x.s === 423 && x.j?.detalles?.indefinido === true, x.j?.mensaje);
+x = await post('/refresh', { refreshToken: reg.refreshToken });
+ok('  y su refresh → 401 SESION_CERRADA', x.j?.codigo === 'SESION_CERRADA', x.j?.codigo);
+await Usuario.update({ bloqueadoHasta: null, estado: ESTADO.INACTIVO }, { where: { correo } });
+x = await post('/login', { correo, contrasena });
+ok('estado -1 con la contraseña correcta → 401 genérico', x.s === 401 && x.j?.mensaje === 'Correo o contraseña incorrectos');
+ok('registrar de nuevo ese correo → 409', (await post('/registro', { correo, contrasena, nombres: 'Otra' })).s === 409);
+console.log('FALLOS=' + fallos);
+await sequelize.close();

@@ -1,0 +1,42 @@
+import { z } from 'zod';
+
+// Todos los esquemas son estrictos (z.strictObject): un campo que no esté definido responde 400.
+
+// Correo siempre en minúsculas (la base lo exige con un CHECK).
+const correo = z.string().trim().toLowerCase().max(255).pipe(z.email('Correo inválido'));
+
+// Tope de 128 caracteres: argon2 acepta cualquier largo y un texto enorme sería un ataque de CPU.
+const contrasenaNueva = z
+  .string()
+  .min(8, 'La contraseña debe tener al menos 8 caracteres')
+  .max(128, 'La contraseña no puede superar 128 caracteres')
+  // \p{L} acepta cualquier letra, incluidas ñ y tildes.
+  .regex(/\p{L}/u, 'La contraseña debe tener al menos una letra')
+  .regex(/\d/, 'La contraseña debe tener al menos un número');
+
+export const registroSchema = z.strictObject({
+  correo,
+  contrasena: contrasenaNueva,
+  nombres: z.string().trim().min(1, 'Los nombres son obligatorios').max(80),
+  apellidos: z
+    .string()
+    .trim()
+    .max(80)
+    .nullish()
+    .transform((v) => v || null),
+});
+
+export const loginSchema = z.strictObject({
+  correo,
+  // En login no se exige el mínimo: una regla nueva no debe dejar fuera a cuentas antiguas.
+  contrasena: z.string().min(1, 'La contraseña es obligatoria').max(128),
+});
+
+// 48 bytes aleatorios en base64url = exactamente 64 caracteres [A-Za-z0-9_-].
+export const refreshTokenSchema = z.strictObject({
+  refreshToken: z.string().trim().regex(/^[A-Za-z0-9_-]{64}$/, 'refreshToken inválido'),
+});
+
+export type RegistroEntrada = z.infer<typeof registroSchema>;
+export type LoginEntrada = z.infer<typeof loginSchema>;
+export type RefreshTokenEntrada = z.infer<typeof refreshTokenSchema>;

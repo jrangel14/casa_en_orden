@@ -1,0 +1,127 @@
+# Casa en Orden — Backend (API)
+
+App móvil para que parejas, roommates o familias registren los gastos del hogar (servicios y mercado),
+vean en tiempo real quién le debe a quién y reciban consejos financieros. Primer hogar usuario:
+Camilo y Brianis (fundadores). Luego se abre a otros hogares (freemium).
+Este repo es SOLO la API. La app móvil vive en otro repo (`casa-en-orden-mobile`).
+
+Contexto completo del producto: `docs/contexto-proyecto.md` · Decisiones: `docs/decisiones.md` ·
+Modelo de datos: `docs/modelo-datos.md` · Avance: `docs/plan-backend.md`. Léelos cuando la tarea los necesite.
+
+## Stack
+
+- Node.js 26 LTS · Express 5 · TypeScript (strict, ESM, `module: NodeNext`) · npm (NO usar pnpm ni yarn)
+- PostgreSQL en Supabase (proyecto `CasaEnOrden`, ref `hwagtxbihitashmmvshc`, us-east-1)
+- Acceso a datos: **Sequelize 6** (modelos TypeScript sobre las tablas existentes; `pg` solo como driver).
+  NUNCA `sync()`: el esquema lo manejan las migraciones SQL. No se usa Prisma.
+- Validación: Zod 4 · Logs: pino · Seguridad: helmet, cors
+- Auth propia: JWT (access corto + refresh opaco con rotación en tabla `sesiones`, guardado como
+  HMAC-SHA256), contraseñas argon2id, `express-rate-limit` por IP
+- CI/CD: GitHub + GitHub Actions. Hosting de la API: Azure Container Apps (pendiente)
+- App móvil (otro repo): React Native + Expo SDK 58, React Native Paper, TanStack Query + Axios
+
+## Comandos
+
+```bash
+npm install
+npm run dev         # tsx watch con .env → http://localhost:3000/api/v1
+npm run typecheck   # tsc --noEmit
+npm test            # pruebas unitarias (Vitest, tests/unit/)
+npm run build       # compila a dist/
+npm start           # node dist/server.js
+```
+
+Verificación rápida: `GET /api/v1/salud` debe responder `{ estado: "ok", baseDatos: "conectada" }`.
+Al arrancar, la terminal muestra `Base de datos conectada (… ms)`; si la base no responde, la API no arranca.
+Logs en desarrollo: una línea por petición (`pino-pretty`). Para ver el SQL: `LOG_SQL=true` en `.env`.
+
+## Arquitectura (por capas)
+
+Flujo único: `routes → controllers → services → repositories → db`
+
+```
+src/
+├─ server.ts / app.ts      arranque y composición de middlewares
+├─ config/                 env.ts (Zod), logger.ts
+├─ routes/                 index.ts monta todo bajo /api/v1; <modulo>.routes.ts
+├─ controllers/            <modulo>.controller.ts — solo HTTP (req/res)
+├─ services/               <modulo>.service.ts — reglas de negocio
+├─ repositories/           <modulo>.repository.ts — ÚNICO lugar que accede a datos; devuelven objetos planos
+├─ models/                 un modelo Sequelize por tabla (<tabla>.model.ts); index.ts con TODAS las asociaciones
+├─ schemas/                <modulo>.schema.ts — esquemas Zod de entrada (los usa `validate` en las rutas)
+├─ middlewares/            autenticar, autorizar, validate, limitar-peticiones, error-handler, not-found
+├─ errors/                 AppError, NoEncontradoError, NoAutorizadoError, ProhibidoError
+├─ constants/              estado.ts (ESTADO.ACTIVO = 1, ESTADO.INACTIVO = -1)
+├─ db/sequelize.ts         instancia de Sequelize, OpcionesTx, esViolacionUnica()
+├─ integrations/           servicios externos (push Expo, IA de facturas)
+├─ jobs/                   tareas programadas (recordatorios)
+├─ utils/                  fechas.ts (funciones puras de calendario por zona), tokens, contraseñas, códigos
+├─ types/
+```
+
+Reglas de capas (las detalla `.claude/rules/`):
+- Controllers no importan `db/` ni `models/`. Services no importan `express` ni `models/`. Solo repositories
+  usan los modelos o `sequelize.query`, y devuelven objetos planos (nunca instancias del modelo).
+- Importar los modelos siempre desde `models/index.js` (ahí se registran las asociaciones).
+- Transacciones: `sequelize.transaction(async (transaction) => …)` en los services; los repositories
+  reciben `{ transaction }` opcional (`OpcionesTx`).
+- Los services lanzan `AppError` y subclases; `errorHandler` (último middleware) responde.
+- Express 5 ya reenvía errores de handlers async: no usar try/catch para eso ni `express-async-handler`.
+- Imports internos con extensión `.js` (ESM + NodeNext), aunque el archivo sea `.ts`.
+
+## Base de datos — reglas que NO se negocian
+
+- Nombres en español, snake_case, sin tildes ni ñ (tablas, columnas, enums, endpoints de dominio).
+- **Borrado lógico en TODAS las tablas con `estado` SMALLINT: 1 = activo (default), -1 = inactivo.**
+  Usar `ESTADO` de `constants/estado.ts`. Nunca `DELETE` ni `destroy()`: para "eliminar",
+  `update({ estado: ESTADO.INACTIVO })`. Todos los modelos tienen `defaultScope` `estado = 1` (aplica
+  en find, update y en los include) y el scope `'todos'` sin filtro (p. ej. para reactivar).
+- Usuario eliminado = estado -1. Bloqueado = `bloqueado_hasta > now()` (`'infinity'` = indefinido).
+  Pendiente de verificar = `correo_verificado_en IS NULL`. Miembro retirado = estado -1 + `fecha_retiro`.
+- **Multitenant por hogar**: toda tabla de negocio tiene `hogar_id`. Toda consulta de negocio filtra
+  por `hogar_id`. El `hogar_id` sale de la URL (`/hogares/:hogarId/...`) validado contra
+  `miembros_hogar`, nunca del body. Las FKs compuestas `(hogar_id, id)` impiden mezclar hogares.
+- Dinero en pesos enteros (`*_cop`, integer). Nunca float. Porcentajes en puntos básicos (5000 = 50 %).
+- Gasto + su reparto (`gastos_reparto`) se crean en UNA transacción (`sequelize.transaction()`); la suma del
+  reparto = `gastos.valor_cop`. El residuo de la división entera va al **miembro que pagó** (D-38). La
+  lógica de reparto vive en `utils/reparto.ts` (funciones puras con pruebas en `tests/unit/`).
+- `gastos_reparto` tiene UNIQUE `(gasto_id, usuario_id)` que incluye filas inactivas: al editar, actualizar
+  la fila existente (valor y estado 1), nunca insertar otra; a quien ya no participa, estado -1.
+- Saldos: leer `vw_saldos_miembros` (no se guardan). Permisos: `fn_tiene_permiso(usuario, hogar, 'modulo.accion')`
+  o `vw_permisos_miembro`.
+- Correos siempre en minúsculas. Tokens (sesión, verificación) se guardan como hash, nunca en claro.
+- Vistas (`vw_saldos_miembros`, `vw_permisos_miembro`) y `fn_tiene_permiso`: `sequelize.query` con
+  `replacements` y `QueryTypes.SELECT`. Jamás concatenar valores en el SQL; en un `literal()`, usar
+  `sequelize.escape()`.
+- RLS está activo SIN políticas en todas las tablas (bloquea la API pública de Supabase). La API se
+  conecta con el usuario de la base y no le aplica. No crear políticas ni usar las llaves anon.
+- Cambios de esquema: nueva migración SQL en `supabase/migrations/AAAAMMDDHHMMSS_descripcion.sql`
+  (nunca editar una ya aplicada) y actualizar `docs/modelo-datos.md`.
+
+## Convenciones de código
+
+- Archivos: `kebab-case` con sufijo de capa (`gastos.service.ts`). Código e identificadores de
+  dominio en español (`crearGasto`, `hogarId`); términos técnicos estándar en inglés si es lo común.
+- Respuestas de error: `{ codigo, mensaje, detalles? }`. Rutas versionadas: `/api/v1`.
+- Esquemas Zod SIEMPRE con `z.strictObject` (body y params); strings con `.max()` acorde a la base; montos
+  con `.int().positive()`. Toda ruta con `:hogarId` lleva `autorizar('modulo.accion')` y `validate({ params })`.
+  Query validada: leerla de `res.locals.query`, no de `req.query`.
+- Commits: Conventional Commits en español (`feat(gastos): crear gasto con reparto`).
+- Variables de entorno: agregar a `config/env.ts` (Zod) y a `.env.example`. `.env` nunca se sube.
+
+## Estado actual (actualizar al cerrar cada tarea)
+
+El avance se lleva en **[docs/plan-backend.md](docs/plan-backend.md)**: 7 fases y 24 puntos con marca
+(✅ / 🟡 / ⬜) y la evidencia en archivos y endpoints. Es la única fuente del avance; no duplicarlo aquí.
+
+Resumen al 2026-12-01: **52 %** (11 ✅, 3 🟡, 10 ⬜). Hechas: base, seguridad de sesión, hogares,
+catálogos y gastos con reparto. Siguientes: saldos y liquidaciones (5.3–5.4) y Git/GitHub.
+
+## Cómo trabajar en este repo
+
+1. Antes de cambiar el esquema o una regla de arriba, pregúntame.
+2. Al terminar una tarea: `npm run typecheck`, actualizar la marca y la evidencia del punto en
+   `docs/plan-backend.md` (y el resumen de "Estado actual") y, si se tomó una decisión de diseño,
+   agregarla a `docs/decisiones.md` (fecha, decisión, motivo).
+3. Para consultar o modificar la base usa el MCP `supabase` (ver `.mcp.json`). Para DDL, crea primero
+   el archivo de migración en el repo y luego aplícalo.
