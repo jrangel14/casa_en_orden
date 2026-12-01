@@ -30,7 +30,7 @@ export type PerfilUsuario = {
   hogarPredeterminadoId: string | null;
 };
 
-// Los bloqueos se miden con now() de Postgres, no con el reloj del servidor de la API (D-17).
+// Los bloqueos se miden con now() de Postgres, no con el reloj del servidor de la API (D-21).
 const MINUTOS_BLOQUEO = literal(`
   CASE WHEN "Usuario"."bloqueado_hasta" > now() AND "Usuario"."bloqueado_hasta" <> 'infinity'
        THEN ceil(extract(epoch FROM "Usuario"."bloqueado_hasta" - now()) / 60)::int END`);

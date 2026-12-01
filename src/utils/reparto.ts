@@ -1,6 +1,6 @@
 /**
  * Reparto de un gasto entre miembros, en pesos ENTEROS. Funciones puras (sin base de datos).
- * Regla del residuo: lo que sobra de la división entera va al miembro que PAGÓ (D-38).
+ * Regla del residuo: lo que sobra de la división entera va al miembro que PAGÓ (D-40).
  * Invariante: la suma de las partes es exactamente el total.
  */
 
@@ -43,7 +43,7 @@ export function repartirIgual(total: number, usuarioIds: string[], pagadorId: st
 
 /**
  * Modo PERSONALIZADO: floor(total × bps / 10000) para cada miembro; el residuo va al pagador.
- * Los porcentajes deben sumar exactamente 10000 (invariante del hogar, D-26).
+ * Los porcentajes deben sumar exactamente 10000 (invariante del hogar, D-29).
  */
 export function repartirPorPorcentaje(total: number, miembros: MiembroConPorcentaje[], pagadorId: string): Parte[] {
   exigirEnteroPositivo(total);

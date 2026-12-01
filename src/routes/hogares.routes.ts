@@ -7,6 +7,8 @@ import { limitarPeticionesAuth as limitar } from '../middlewares/limitar-peticio
 import categoriasRoutes from './categorias.routes.js';
 import serviciosRoutes from './servicios.routes.js';
 import gastosRoutes from './gastos.routes.js';
+import saldosRoutes from './saldos.routes.js';
+import liquidacionesRoutes from './liquidaciones.routes.js';
 import {
   crearHogarSchema,
   crearInvitacionSchema,
@@ -68,5 +70,7 @@ hogar.delete('/miembros/:usuarioId', autorizar('miembros.gestionar'), validate({
 hogar.use('/categorias', categoriasRoutes);
 hogar.use('/servicios-recurrentes', serviciosRoutes);
 hogar.use('/gastos', gastosRoutes);
+hogar.use('/saldos', saldosRoutes);
+hogar.use('/liquidaciones', liquidacionesRoutes);
 
 export default router;

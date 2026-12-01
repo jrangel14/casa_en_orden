@@ -77,3 +77,17 @@ export function diasEntre(desde: string, hasta: string): number {
   };
   return Math.round((utc(hasta) - utc(desde)) / MS_POR_DIA);
 }
+
+/** Suma (o resta, si n < 0) meses a un periodo 'AAAA-MM'. */
+export function sumarMeses(periodo: string, n: number): string {
+  const { anio, mes } = parsearPeriodo(periodo);
+  const total = anio * 12 + (mes - 1) + n;
+  return formatearPeriodo({ anio: Math.floor(total / 12), mes: (total % 12) + 1 });
+}
+
+/** Cantidad de meses de `desde` a `hasta`, ambos incluidos (0 o negativo si `desde` es posterior). */
+export function mesesEntre(desde: string, hasta: string): number {
+  const a = parsearPeriodo(desde);
+  const b = parsearPeriodo(hasta);
+  return (b.anio - a.anio) * 12 + (b.mes - a.mes) + 1;
+}

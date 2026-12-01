@@ -90,6 +90,8 @@ Liquidacion.belongsTo(Hogar, { as: 'hogar', foreignKey: 'hogarId' });
 Liquidacion.belongsTo(Usuario, { as: 'deUsuario', foreignKey: 'deUsuarioId' });
 Liquidacion.belongsTo(Usuario, { as: 'paraUsuario', foreignKey: 'paraUsuarioId' });
 Liquidacion.belongsTo(Usuario, { as: 'creadoPor', foreignKey: 'creadoPorId' });
+Liquidacion.belongsTo(Perfil, { as: 'dePerfil', foreignKey: 'deUsuarioId', targetKey: 'usuarioId' });
+Liquidacion.belongsTo(Perfil, { as: 'paraPerfil', foreignKey: 'paraUsuarioId', targetKey: 'usuarioId' });
 
 // ---- Avisos y auditoría ----
 Hogar.hasMany(NotificacionEnviada, { as: 'notificacionesEnviadas', foreignKey: 'hogarId' });

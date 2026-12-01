@@ -22,6 +22,7 @@ PORT=3001 AUTH_RATE_LIMIT_MAX=1000 MAX_MEMBRESIAS_POR_USUARIO=2 node --env-file=
 | `prueba-estados.ts` | Reglas de estado (pendiente, bloqueo indefinido, eliminado) | copiar a `src/` y correr con `node --env-file=.env --import tsx src/<archivo>` (usan los modelos) |
 | `prueba-seguridad.ts` | Correcciones C1–C11 (requiere `MAX_MEMBRESIAS_POR_USUARIO=2` en el servidor) | igual que estados |
 | `prueba-catalogos.ts` | Categorías y servicios recurrentes | igual que estados |
+| `prueba-saldos.ts` | Saldos, transferencias sugeridas (2 y 3 miembros), saldo mensual, liquidaciones (advertencia, anular, permisos) | igual que estados |
 | `prueba-gastos.ts` | Gastos: reparto IGUAL/PERSONALIZADO/manual, servicio por periodo, permisos de edición, UNIQUE del reparto, saldos, listado | igual que estados |
 
 Las pruebas **unitarias** (funciones puras) ya están en Vitest: `npm test` (carpeta `tests/unit/`).

@@ -55,7 +55,8 @@ src/
 ├─ db/sequelize.ts         instancia de Sequelize, OpcionesTx, esViolacionUnica()
 ├─ integrations/           servicios externos (push Expo, IA de facturas)
 ├─ jobs/                   tareas programadas (recordatorios)
-├─ utils/                  fechas.ts (funciones puras de calendario por zona), tokens, contraseñas, códigos
+├─ utils/                  funciones puras: fechas, reparto, liquidacion (transferencias), moneda (formatearCop),
+│                          tokens, contraseñas, códigos — con pruebas en tests/unit/
 ├─ types/
 ```
 
@@ -83,7 +84,7 @@ Reglas de capas (las detalla `.claude/rules/`):
   `miembros_hogar`, nunca del body. Las FKs compuestas `(hogar_id, id)` impiden mezclar hogares.
 - Dinero en pesos enteros (`*_cop`, integer). Nunca float. Porcentajes en puntos básicos (5000 = 50 %).
 - Gasto + su reparto (`gastos_reparto`) se crean en UNA transacción (`sequelize.transaction()`); la suma del
-  reparto = `gastos.valor_cop`. El residuo de la división entera va al **miembro que pagó** (D-38). La
+  reparto = `gastos.valor_cop`. El residuo de la división entera va al **miembro que pagó** (D-40). La
   lógica de reparto vive en `utils/reparto.ts` (funciones puras con pruebas en `tests/unit/`).
 - `gastos_reparto` tiene UNIQUE `(gasto_id, usuario_id)` que incluye filas inactivas: al editar, actualizar
   la fila existente (valor y estado 1), nunca insertar otra; a quien ya no participa, estado -1.
@@ -114,8 +115,9 @@ Reglas de capas (las detalla `.claude/rules/`):
 El avance se lleva en **[docs/plan-backend.md](docs/plan-backend.md)**: 7 fases y 24 puntos con marca
 (✅ / 🟡 / ⬜) y la evidencia en archivos y endpoints. Es la única fuente del avance; no duplicarlo aquí.
 
-Resumen al 2026-12-01: **52 %** (11 ✅, 3 🟡, 10 ⬜). Hechas: base, seguridad de sesión, hogares,
-catálogos y gastos con reparto. Siguientes: saldos y liquidaciones (5.3–5.4) y Git/GitHub.
+Resumen al 2026-12-01: **65 % del MVP** (14 ✅, 2 🟡, 7 ⬜; la importación del Excel pasó a V2, D-18).
+Hechas: base, seguridad de sesión, hogares, catálogos, gastos con reparto, saldos y liquidaciones.
+Siguientes: GitHub Actions (7.2), foto de factura (5.2) y panel (5.5).
 
 ## Cómo trabajar en este repo
 
