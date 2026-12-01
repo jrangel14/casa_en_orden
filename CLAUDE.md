@@ -12,8 +12,10 @@ Modelo de datos: `docs/modelo-datos.md` · Avance: `docs/plan-backend.md`. Léel
 
 - Node.js 26 LTS · Express 5 · TypeScript (strict, ESM, `module: NodeNext`) · npm (NO usar pnpm ni yarn)
 - PostgreSQL en Supabase (proyecto `CasaEnOrden`, ref `hwagtxbihitashmmvshc`, us-east-1)
-- Acceso a datos: **Sequelize 6** (modelos TypeScript sobre las tablas existentes; `pg` solo como driver).
-  NUNCA `sync()`: el esquema lo manejan las migraciones SQL. No se usa Prisma.
+- Acceso a datos: **100 % Sequelize 6** con modelos TypeScript sobre las tablas y vistas existentes
+  (`pg` solo como driver). **Prohibido** `sequelize.query` y `literal()` en `src/`: todo con modelos y la
+  API de Sequelize (`fn`, `col`, `Op`, `where`). NUNCA `sync()`: el esquema lo manejan las migraciones SQL.
+  No se usa Prisma.
 - Validación: Zod 4 · Logs: pino · Seguridad: helmet, cors
 - Auth propia: JWT (access corto + refresh opaco con rotación en tabla `sesiones`, guardado como
   HMAC-SHA256), contraseñas argon2id, `express-rate-limit` por IP
@@ -26,7 +28,10 @@ Modelo de datos: `docs/modelo-datos.md` · Avance: `docs/plan-backend.md`. Léel
 npm install
 npm run dev         # tsx watch con .env → http://localhost:3000/api/v1
 npm run typecheck   # tsc --noEmit
-npm test            # pruebas unitarias (Vitest, tests/unit/)
+docker compose -f docker-compose.test.yml up -d   # PostgreSQL 17 de pruebas (puerto 54329)
+npm test            # todas: unitarias (tests/unit/) + integración con Supertest (tests/integration/)
+npm run test:unit   # solo unitarias (no necesitan base)
+npm run test:watch  # Vitest en modo watch
 npm run build       # compila a dist/
 npm start           # node dist/server.js
 ```
@@ -47,7 +52,8 @@ src/
 ├─ controllers/            <modulo>.controller.ts — solo HTTP (req/res)
 ├─ services/               <modulo>.service.ts — reglas de negocio
 ├─ repositories/           <modulo>.repository.ts — ÚNICO lugar que accede a datos; devuelven objetos planos
-├─ models/                 un modelo Sequelize por tabla (<tabla>.model.ts); index.ts con TODAS las asociaciones
+├─ models/                 un modelo Sequelize por tabla (<tabla>.model.ts) y por vista (vw-*.model.ts, solo
+│                          lectura); index.ts con TODAS las asociaciones
 ├─ schemas/                <modulo>.schema.ts — esquemas Zod de entrada (los usa `validate` en las rutas)
 ├─ middlewares/            autenticar, autorizar, validate, limitar-peticiones, error-handler, not-found
 ├─ errors/                 AppError, NoEncontradoError, NoAutorizadoError, ProhibidoError
@@ -55,13 +61,14 @@ src/
 ├─ db/sequelize.ts         instancia de Sequelize, OpcionesTx, esViolacionUnica()
 ├─ integrations/           servicios externos (push Expo, IA de facturas)
 ├─ jobs/                   tareas programadas (recordatorios)
-├─ utils/                  fechas.ts (funciones puras de calendario por zona), tokens, contraseñas, códigos
+├─ utils/                  funciones puras: fechas, reparto, liquidacion (transferencias), moneda (formatearCop),
+│                          tokens, contraseñas, códigos — con pruebas en tests/unit/
 ├─ types/
 ```
 
 Reglas de capas (las detalla `.claude/rules/`):
 - Controllers no importan `db/` ni `models/`. Services no importan `express` ni `models/`. Solo repositories
-  usan los modelos o `sequelize.query`, y devuelven objetos planos (nunca instancias del modelo).
+  usan los modelos, y devuelven objetos planos (nunca instancias del modelo).
 - Importar los modelos siempre desde `models/index.js` (ahí se registran las asociaciones).
 - Transacciones: `sequelize.transaction(async (transaction) => …)` en los services; los repositories
   reciben `{ transaction }` opcional (`OpcionesTx`).
@@ -83,16 +90,22 @@ Reglas de capas (las detalla `.claude/rules/`):
   `miembros_hogar`, nunca del body. Las FKs compuestas `(hogar_id, id)` impiden mezclar hogares.
 - Dinero en pesos enteros (`*_cop`, integer). Nunca float. Porcentajes en puntos básicos (5000 = 50 %).
 - Gasto + su reparto (`gastos_reparto`) se crean en UNA transacción (`sequelize.transaction()`); la suma del
-  reparto = `gastos.valor_cop`. El residuo de la división entera va al **miembro que pagó** (D-38). La
+  reparto = `gastos.valor_cop`. El residuo de la división entera va al **miembro que pagó** (D-40). La
   lógica de reparto vive en `utils/reparto.ts` (funciones puras con pruebas en `tests/unit/`).
 - `gastos_reparto` tiene UNIQUE `(gasto_id, usuario_id)` que incluye filas inactivas: al editar, actualizar
   la fila existente (valor y estado 1), nunca insertar otra; a quien ya no participa, estado -1.
-- Saldos: leer `vw_saldos_miembros` (no se guardan). Permisos: `fn_tiene_permiso(usuario, hogar, 'modulo.accion')`
-  o `vw_permisos_miembro`.
+- Saldos: modelo `VwSaldoMiembro` (vista `vw_saldos_miembros`; los saldos no se guardan). Permisos: modelo
+  `VwPermisoMiembro` (vista `vw_permisos_miembro`, mismas condiciones que `fn_tiene_permiso`): tener el
+  permiso = existe la fila. Las vistas son modelos de **solo lectura**: sin `defaultScope` y nunca se escriben.
 - Correos siempre en minúsculas. Tokens (sesión, verificación) se guardan como hash, nunca en claro.
-- Vistas (`vw_saldos_miembros`, `vw_permisos_miembro`) y `fn_tiene_permiso`: `sequelize.query` con
-  `replacements` y `QueryTypes.SELECT`. Jamás concatenar valores en el SQL; en un `literal()`, usar
-  `sequelize.escape()`.
+- **Sin SQL a mano**: nada de `sequelize.query`, `literal()` ni `sequelize.escape()` en `src/`. Agregaciones
+  con `fn('sum', col(...))` + `group`; comparaciones con `Op`. Lo que no se pueda expresar así se calcula en
+  TypeScript (p. ej. ordenar o acumular) o se agrega como vista en una migración y se lee con su modelo.
+- **Hora de la base** (D-21) sin SQL: atributo `[fn('now'), 'ahoraDb']` en la misma consulta de la fila, o
+  `tiempoRepository.ahora()` cuando no hay fila (p. ej. antes de un INSERT). Las comparaciones de tiempo
+  se hacen en TypeScript contra esa hora. `bloqueado_hasta = 'infinity'` llega como `Infinity`.
+- Actualizaciones "con fórmula" (contadores, ajustes): leer la fila con `lock: Transaction.LOCK.UPDATE`
+  dentro de la transacción, calcular y escribir el valor final.
 - RLS está activo SIN políticas en todas las tablas (bloquea la API pública de Supabase). La API se
   conecta con el usuario de la base y no le aplica. No crear políticas ni usar las llaves anon.
 - Cambios de esquema: nueva migración SQL en `supabase/migrations/AAAAMMDDHHMMSS_descripcion.sql`
@@ -114,8 +127,19 @@ Reglas de capas (las detalla `.claude/rules/`):
 El avance se lleva en **[docs/plan-backend.md](docs/plan-backend.md)**: 7 fases y 24 puntos con marca
 (✅ / 🟡 / ⬜) y la evidencia en archivos y endpoints. Es la única fuente del avance; no duplicarlo aquí.
 
-Resumen al 2026-12-01: **52 %** (11 ✅, 3 🟡, 10 ⬜). Hechas: base, seguridad de sesión, hogares,
-catálogos y gastos con reparto. Siguientes: saldos y liquidaciones (5.3–5.4) y Git/GitHub.
+Resumen al 2026-12-01: **70 % del MVP** (15 ✅, 2 🟡, 6 ⬜; la importación del Excel pasó a V2, D-18).
+Hechas: base, seguridad de sesión, hogares, catálogos, gastos con reparto, saldos y liquidaciones, y
+pruebas automáticas (166, unitarias + integración). CI en `.github/workflows/ci.yml` (falta confirmar
+la primera corrida en verde). Siguientes: foto de factura (5.2) y panel (5.5).
+
+## Pruebas
+
+- Las de integración corren contra un PostgreSQL de pruebas (`.env.test`, copiar de `.env.test.example`),
+  **NUNCA contra Supabase**: el setup aborta si `DB_HOST` contiene "supabase" (D-45). Aplica las
+  migraciones desde cero y limpia las tablas entre archivos (menos roles y permisos).
+- Toda funcionalidad nueva lleva su suite en `tests/integration/<modulo>.test.ts` (usar `tests/helpers/`:
+  `crearContexto`, `registrar`, `crearHogar`, `unir`, `crearGasto`…) y las funciones puras en `tests/unit/`.
+- Fechas relativas a hoy con `hoyYManana()` para que el CI no falle cuando avance el calendario.
 
 ## Cómo trabajar en este repo
 

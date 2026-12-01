@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # PostgreSQL TEMPORAL solo para las pruebas: nace vacío en cada corrida y se descarta al terminar.
+    # Las pruebas NUNCA usan Supabase (el setup aborta si DB_HOST contiene "supabase").
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: casa_en_orden_test
+          POSTGRES_USER: pruebas
+          POSTGRES_PASSWORD: pruebas
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pruebas -d casa_en_orden_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: casa_en_orden_test
+      DB_USER: pruebas
+      DB_PASSWORD: pruebas
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      # Secretos de un solo uso, generados en cada corrida (no son los reales de la API).
+      - name: Generar secretos de prueba
+        run: |
+          for nombre in JWT_ACCESS_SECRET REFRESH_TOKEN_SECRET; do
+            valor=$(openssl rand -hex 32)
+            echo "::add-mask::$valor"
+            echo "$nombre=$valor" >> "$GITHUB_ENV"
+          done
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Auditoría de dependencias (producción)
+        run: npm audit --audit-level=high --omit=dev
+
+      - name: Pruebas (unitarias + integración)
+        run: npm test

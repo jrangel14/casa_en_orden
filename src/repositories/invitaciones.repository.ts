@@ -1,6 +1,9 @@
-import { fn, literal, Op, Transaction, type WhereOptions } from 'sequelize';
-import { sequelize, type OpcionesTx } from '../db/sequelize.js';
+import { fn, Op, Transaction, type WhereOptions } from 'sequelize';
+import type { OpcionesTx } from '../db/sequelize.js';
 import { InvitacionHogar, Perfil, Rol } from '../models/index.js';
+import { tiempoRepository } from './tiempo.repository.js';
+
+const MS_POR_DIA = 24 * 60 * 60 * 1000;
 
 export type Invitacion = {
   id: string;
@@ -61,8 +64,9 @@ export const invitacionesRepository = {
     { transaction }: OpcionesTx = {},
   ) {
     const { diasVigencia, ...resto } = datos;
+    const ahora = await tiempoRepository.ahora({ transaction });
     const invitacion = await InvitacionHogar.create(
-      { ...resto, expiraEn: literal(`now() + make_interval(days => ${sequelize.escape(diasVigencia)})`) as unknown as Date },
+      { ...resto, expiraEn: new Date(ahora.getTime() + diasVigencia * MS_POR_DIA) },
       { transaction },
     );
     return { id: invitacion.id };
@@ -103,23 +107,34 @@ export const invitacionesRepository = {
    * Busca la invitación por código y BLOQUEA su fila (FOR UPDATE) hasta el fin de la transacción:
    * si dos personas usan el mismo código a la vez, la segunda espera y luego la ve ya aceptada.
    */
-  async buscarPorCodigoParaAceptar(codigo: string, transaction: Transaction) {
-    const fila = await InvitacionHogar.findOne({
+  async buscarPorCodigoParaAceptar(codigo: string, transaction: Transaction): Promise<InvitacionParaAceptar | undefined> {
+    const fila = (await InvitacionHogar.findOne({
       where: { codigo },
-      attributes: [
-        'id',
-        'hogarId',
-        'correo',
-        'rolId',
-        [literal(`("InvitacionHogar"."aceptada_en" IS NOT NULL)`), 'aceptada'],
-        [literal(`("InvitacionHogar"."revocada_en" IS NOT NULL)`), 'revocada'],
-        [literal(`("InvitacionHogar"."expira_en" <= now())`), 'vencida'],
-      ],
+      attributes: ['id', 'hogarId', 'correo', 'rolId', 'aceptadaEn', 'revocadaEn', 'expiraEn', [fn('now'), 'ahoraDb']],
       lock: Transaction.LOCK.UPDATE,
       raw: true,
       transaction,
-    });
-    return (fila as unknown as InvitacionParaAceptar | null) ?? undefined;
+    })) as unknown as {
+      id: string;
+      hogarId: string;
+      correo: string | null;
+      rolId: number;
+      aceptadaEn: Date | null;
+      revocadaEn: Date | null;
+      expiraEn: Date;
+      ahoraDb: Date;
+    } | null;
+    if (!fila) return undefined;
+    return {
+      id: fila.id,
+      hogarId: fila.hogarId,
+      correo: fila.correo,
+      rolId: fila.rolId,
+      aceptada: fila.aceptadaEn !== null,
+      revocada: fila.revocadaEn !== null,
+      // Vencimiento medido con la hora de la base (D-21).
+      vencida: fila.expiraEn.getTime() <= fila.ahoraDb.getTime(),
+    };
   },
 
   async marcarAceptada(invitacionId: string, usuarioId: string, { transaction }: OpcionesTx = {}) {

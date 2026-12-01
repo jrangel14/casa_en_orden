@@ -1,5 +1,5 @@
-import { fn, literal, Op } from 'sequelize';
-import { sequelize, type OpcionesTx } from '../db/sequelize.js';
+import { fn } from 'sequelize';
+import type { OpcionesTx } from '../db/sequelize.js';
 import { ESTADO } from '../constants/estado.js';
 import { Hogar, MiembroHogar, Perfil, Rol } from '../models/index.js';
 
@@ -125,18 +125,19 @@ export const miembrosRepository = {
    * Debe llamarse con el hogar bloqueado (hogaresRepository.bloquear).
    */
   async recalcularPartesIguales(hogarId: string, { transaction }: OpcionesTx = {}) {
-    const miembros = await MiembroHogar.findAll({
+    const filas = await MiembroHogar.findAll({
       where: { hogarId },
-      attributes: ['id'],
+      attributes: ['id', 'rolId', 'fechaIngreso'],
       order: [
-        [literal(`("MiembroHogar"."rol_id" = ${ROL_PROPIETARIO})`), 'DESC'],
         ['fechaIngreso', 'ASC'],
         ['id', 'ASC'],
       ],
       raw: true,
       transaction,
     });
-    if (miembros.length === 0) return;
+    if (filas.length === 0) return;
+    // El propietario primero (recibe el residuo); el resto, en orden de ingreso.
+    const miembros = [...filas.filter((m) => m.rolId === ROL_PROPIETARIO), ...filas.filter((m) => m.rolId !== ROL_PROPIETARIO)];
 
     const base = Math.floor(TOTAL_BPS / miembros.length);
     const residuo = TOTAL_BPS - base * miembros.length;
@@ -153,18 +154,18 @@ export const miembrosRepository = {
    * resultado quedaría fuera de 0–10000 (en ese caso no cambia nada).
    */
   async ajustarPropietario(hogarId: string, deltaBps: number, { transaction }: OpcionesTx = {}) {
-    const [afectadas] = await MiembroHogar.update(
-      { porcentajeBps: literal(`porcentaje_bps + ${sequelize.escape(deltaBps)}`) },
-      {
-        where: {
-          hogarId,
-          rolId: ROL_PROPIETARIO,
-          porcentajeBps: { [Op.between]: [-deltaBps, TOTAL_BPS - deltaBps] },
-        },
-        transaction,
-      },
-    );
-    return afectadas > 0;
+    // Se llama con el hogar bloqueado (FOR UPDATE): leer y luego escribir no compite con otra petición.
+    const propietario = await MiembroHogar.findOne({
+      where: { hogarId, rolId: ROL_PROPIETARIO },
+      attributes: ['id', 'porcentajeBps'],
+      raw: true,
+      transaction,
+    });
+    if (!propietario) return false;
+    const nuevo = propietario.porcentajeBps + deltaBps;
+    if (nuevo < 0 || nuevo > TOTAL_BPS) return false;
+    await MiembroHogar.update({ porcentajeBps: nuevo }, { where: { id: propietario.id }, transaction });
+    return true;
   },
 
   /** Hogares activos donde el usuario es PROPIETARIO activo (cupo MAX_HOGARES_PROPIOS). */

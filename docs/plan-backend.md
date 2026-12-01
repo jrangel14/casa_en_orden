@@ -2,15 +2,17 @@
 
 Fuente única del avance del backend. Actualizar la marca y la evidencia al cerrar cada tarea.
 
-**Marcas:** ✅ Hecho (existe y se probó) · 🟡 Parcial (se indica qué falta) · ⬜ Pendiente.
+**Marcas:** ✅ Hecho (existe y se probó) · 🟡 Parcial (se indica qué falta) · ⬜ Pendiente ·
+➖ Fuera del MVP (no cuenta en el avance).
 Las marcas se basan en archivos y endpoints reales de `src/`, `supabase/migrations`, pruebas y CI, no en
 lo que diga otro documento.
 
-**Última revisión:** 2026-12-01 · **Avance: 12,5 de 24 puntos (52 %)** — 11 ✅, 3 🟡, 10 ⬜ (🟡 = ½ punto).
+**Última revisión:** 2026-12-01 · **Avance: 16 de 23 puntos del MVP (70 %)** — 15 ✅, 2 🟡, 6 ⬜, 1 ➖ (🟡 = ½ punto).
 
-> **Sobre "se probó":** los puntos ✅ se probaron de punta a punta contra la API corriendo y la base real
-> (baterías de auth, rotación, hogares, estados, seguridad y catálogos, guardadas en `pruebas-manuales/`),
-> pero se corren a mano. Mientras no exista 7.1, no hay pruebas automáticas que protejan contra regresiones.
+> **Sobre "se probó":** los puntos ✅ tienen pruebas automáticas: `npm test` corre las unitarias
+> (`tests/unit/`) y las de integración con Supertest (`tests/integration/`: auth, rotación, estados,
+> seguridad, hogares, catálogos, gastos, saldos y liquidaciones) contra un PostgreSQL de pruebas que se
+> crea desde las migraciones (nunca Supabase, D-45). El workflow `ci` las corre en cada PR.
 
 ## Relación con los sprints del producto
 
@@ -21,7 +23,7 @@ El plan por sprints de [contexto-proyecto.md](contexto-proyecto.md) se correspon
 | 0. Preparación | 1.1–1.3, 7.2 |
 | 1. Cuentas y hogar | 2.1–2.3, 3.1–3.3 |
 | 2. Gastos | 4.1–4.2, 5.1–5.2 |
-| 3. Balance y recordatorios | 5.3–5.4, 6.1–6.2 |
+| 3. Balance y recordatorios | 5.3–5.4, 6.2 (6.1 pasó a V2, D-18) |
 | 4. Panel y publicación | 5.5, 7.3–7.4 |
 | Requisitos de tiendas y Ley 1581 | 2.4–2.5 |
 | Transversal | 7.1 |
@@ -31,8 +33,8 @@ El plan por sprints de [contexto-proyecto.md](contexto-proyecto.md) se correspon
 | # | Punto | Marca | Evidencia / qué falta |
 |---|---|:-:|---|
 | 1.1 | Estructura por capas, env con Zod, logger, manejo de errores | ✅ | `routes → controllers → services → repositories`; `config/env.ts` (Zod, la API no arranca con variables inválidas); `config/logger.ts` (pino + pino-pretty en desarrollo, redact); `errors/app-error.ts` + `middlewares/error-handler.middleware.ts` (400 `VALIDACION`/`JSON_INVALIDO`, 413, 500 genérico). Probado |
-| 1.2 | Conexión a Supabase con Sequelize y modelos de las 18 tablas | ✅ | `db/sequelize.ts` (conecta al arrancar con `authenticate()`); 18 modelos en `src/models/` + asociaciones en `models/index.ts`; `defaultScope estado = 1` verificado en find, update e include |
-| 1.3 | Migraciones SQL versionadas en `supabase/migrations` | 🟡 | Existen `20261128034849_modelo_inicial_mvp.sql` y `20261130234832_estado_numerico.sql`, idénticas sentencia por sentencia a `supabase_migrations.schema_migrations`. **Falta:** el proyecto no es un repositorio Git (no hay control de versiones; la carpeta `supabase/` llegó a desaparecer y reaparecer con OneDrive) |
+| 1.2 | Conexión a Supabase con Sequelize y modelos de las 18 tablas | ✅ | `db/sequelize.ts` (conecta al arrancar con `authenticate()`); 18 modelos en `src/models/` + asociaciones en `models/index.ts`; `defaultScope estado = 1` verificado en find, update e include. Vistas como modelos de solo lectura (`VwSaldoMiembro`, `VwPermisoMiembro`); **sin SQL a mano** en `src/` (ni `sequelize.query` ni `literal()`, D-44) |
+| 1.3 | Migraciones SQL versionadas en `supabase/migrations` | ✅ | `20261128034849_modelo_inicial_mvp.sql` y `20261130234832_estado_numerico.sql`, idénticas sentencia por sentencia a `supabase_migrations.schema_migrations`, versionadas en Git (repositorio `jrangel14/casa_en_orden` en GitHub, ramas `main`, `develop` y `feat/camilodevelopv1`) |
 
 ## Fase 2 — Seguridad
 
@@ -49,7 +51,7 @@ El plan por sprints de [contexto-proyecto.md](contexto-proyecto.md) se correspon
 | # | Punto | Marca | Evidencia / qué falta |
 |---|---|:-:|---|
 | 3.1 | Hogares: crear con categorías por defecto, listar, ver, editar | ✅ | `POST /hogares` (propietario 100 % + 7 categorías + hogar predeterminado), `GET /hogares`, `GET` y `PATCH /hogares/:hogarId`; cupo `MAX_HOGARES_PROPIOS` probado con creaciones simultáneas |
-| 3.2 | Invitaciones y unirse con código | ✅ | `POST`/`GET`/`DELETE /hogares/:hogarId/invitaciones`, `POST /hogares/unirse` (`FOR UPDATE`, mismo código a la vez → 200 y 409); visibilidad por rol (D-30) |
+| 3.2 | Invitaciones y unirse con código | ✅ | `POST`/`GET`/`DELETE /hogares/:hogarId/invitaciones`, `POST /hogares/unirse` (`FOR UPDATE`, mismo código a la vez → 200 y 409); visibilidad por rol (D-32) |
 | 3.3 | Gestión de miembros: rol, porcentaje, retirar, salir | ✅ | `PATCH`/`DELETE /hogares/:hogarId/miembros/:usuarioId`, `POST /hogares/:hogarId/salir`; porcentajes siempre suman 10000 (IGUAL y PERSONALIZADO); reingreso reactiva la fila |
 
 ## Fase 4 — Catálogos
@@ -63,47 +65,48 @@ El plan por sprints de [contexto-proyecto.md](contexto-proyecto.md) se correspon
 
 | # | Punto | Marca | Evidencia / qué falta |
 |---|---|:-:|---|
-| 5.1 | Gastos: crear con reparto en una transacción, listar por periodo y filtros, editar, inactivar | ✅ | `POST`/`GET /hogares/:hogarId/gastos`, `GET`/`PATCH`/`DELETE …/:gastoId` (`gastos.routes.ts`, `gastos.service.ts`, `gastos.repository.ts`). Reparto IGUAL/PERSONALIZADO/manual con residuo al pagador (`utils/reparto.ts`, 16 pruebas unitarias); un gasto por servicio y periodo; `puedeEditarGasto`; edición que respeta el UNIQUE del reparto; listado con filtros, paginación y totales por categoría. Probado (48 casos en `pruebas-manuales/prueba-gastos.ts`), incluido el efecto en `vw_saldos_miembros`. La foto de factura es 5.2 |
+| 5.1 | Gastos: crear con reparto en una transacción, listar por periodo y filtros, editar, inactivar | ✅ | `POST`/`GET /hogares/:hogarId/gastos`, `GET`/`PATCH`/`DELETE …/:gastoId` (`gastos.routes.ts`, `gastos.service.ts`, `gastos.repository.ts`). Reparto IGUAL/PERSONALIZADO/manual con residuo al pagador (`utils/reparto.ts`, 16 pruebas unitarias); un gasto por servicio y periodo; `puedeEditarGasto`; edición que respeta el UNIQUE del reparto; listado con filtros, paginación y totales por categoría. Probado en `tests/integration/gastos.test.ts`, incluido el efecto en `vw_saldos_miembros`. La foto de factura es 5.2 |
 | 5.2 | Foto de factura en Supabase Storage | ⬜ | **Falta:** ruta multipart propia (fuera de `express.json`), subida a Storage y `factura_url` |
-| 5.3 | Saldos por miembro (`vw_saldos_miembros`), mensual y acumulado | ⬜ | La vista existe y ya refleja los gastos de 5.1 (verificado: crear, editar e inactivar cambian el saldo). **Falta:** endpoint y el saldo mensual (la vista solo da el acumulado) |
-| 5.4 | Liquidaciones: registrar, listar, anular | ⬜ | Solo el modelo `Liquidacion`. **Falta:** el módulo |
-| 5.5 | Resumen o panel: totales por categoría y por mes, tendencia de servicios | ⬜ | **Falta:** el módulo (depende de 5.1) |
+| 5.3 | Saldos por miembro (`vw_saldos_miembros`), mensual y acumulado | ✅ | `GET /hogares/:hogarId/saldos` (vista + `transferenciasSugeridas` voraz de `utils/liquidacion.ts` + `resumen` con `utils/moneda.ts`) y `GET …/saldos/mensual` (una consulta SQL en `saldos.repository.ts`: movimiento por mes y acumulado; 6 meses por defecto, máx. 24). Probado en `tests/integration/saldos-liquidaciones.test.ts` con 2 y 3 miembros |
+| 5.4 | Liquidaciones: registrar, listar, anular | ✅ | `POST`/`GET /hogares/:hogarId/liquidaciones`, `DELETE …/:liquidacionId` (`liquidaciones.service.ts`): advertencia si el pago supera la deuda, permisos (paga/recibe o `miembros.gestionar`; anular con `liquidaciones.eliminar` o si la registró), auditoría. Probado en `tests/integration/saldos-liquidaciones.test.ts` |
+| 5.5 | Resumen o panel: totales por categoría y por mes, tendencia de servicios | ⬜ | **Falta:** el módulo. Ya existen piezas: totales por categoría en el listado de gastos y movimiento mensual en `/saldos/mensual` |
 
 ## Fase 6 — Datos y avisos
 
 | # | Punto | Marca | Evidencia / qué falta |
 |---|---|:-:|---|
-| 6.1 | Importación del Excel `Control_Servicios_Hogar.xlsx` | ⬜ | **Falta:** todo (ruta multipart, lectura del Excel, mapeo a gastos y reparto). Depende de 5.1 |
+| 6.1 | Importación del Excel `Control_Servicios_Hogar.xlsx` | ➖ | **Fuera del MVP** (D-18): pasa a V2. Se arranca con saldo cero (liquidando antes) o con un gasto de "saldo inicial" |
 | 6.2 | Registro de dispositivos push y job de recordatorios de vencimiento | ⬜ | Solo los modelos `DispositivoPush` y `NotificacionEnviada`, y `utils/fechas.ts` listo para el job. **Falta:** endpoints de dispositivos, el job (`src/jobs/`) y la integración con Expo Push |
 
 ## Fase 7 — Calidad y despliegue
 
 | # | Punto | Marca | Evidencia / qué falta |
 |---|---|:-:|---|
-| 7.1 | Pruebas automáticas (Vitest + Supertest) de auth, hogares, gastos y saldos | 🟡 | Vitest instalado; `npm test` corre `tests/unit/` (28 pruebas de `reparto.ts` y `fechas.ts`). **Falta:** pruebas de integración con Supertest (auth, hogares, gastos, saldos). Las baterías manuales (≈ 215 casos) están en `pruebas-manuales/` como base para migrarlas |
-| 7.2 | GitHub Actions: typecheck, pruebas, npm audit | ⬜ | No hay `.github/` ni repositorio Git. `npm audit` hoy reporta 2 vulnerabilidades moderadas en `uuid` (vía Sequelize) |
+| 7.1 | Pruebas automáticas (Vitest + Supertest) de auth, hogares, gastos y saldos | ✅ | `npm test` = **166 pruebas en verde** (~30 s): proyecto `unit` (43, `tests/unit/`) y proyecto `integracion` (123, `tests/integration/`: `auth`, `rotacion`, `estados`, `seguridad`, `hogares`, `catalogos`, `gastos`, `saldos-liquidaciones`), migradas de las baterías manuales (eliminadas). Contra PostgreSQL 17 desechable (`docker-compose.test.yml`), nunca Supabase (D-45); `tests/setup/` aplica las migraciones y limpia entre archivos; `tests/helpers/` registra usuarios, crea hogares, une miembros y crea servicios y gastos |
+| 7.2 | GitHub Actions: typecheck, pruebas, npm audit | 🟡 | `.github/workflows/ci.yml`, job `ci` en PR y push a `develop` y `main`: Node 26 + caché de npm, `npm ci`, servicio `postgres:17` con healthcheck, secretos de prueba generados en la corrida, `typecheck` → `npm audit --audit-level=high --omit=dev` → `npm test`. `npm audit fix` subió `cross-spawn` (crítica); quedan 2 moderadas en `uuid` (vía Sequelize), que no frenan el job. **Falta:** confirmar la primera corrida en verde en GitHub y exigir el check `ci` en la protección de `develop` y `main` |
 | 7.3 | Dockerfile y despliegue en Azure Container Apps, con secretos fuera del código | ⬜ | No hay `Dockerfile`. Los secretos están en `.env` (ignorado por `.gitignore`); `npm run build` y `npm start` funcionan |
 | 7.4 | CORS restringido y /salud reducida en producción | 🟡 | `/salud` ya responde solo `{ estado, baseDatos }` con `NODE_ENV=production` (`salud.service.ts`, probado). **Falta:** CORS sigue con `CORS_ORIGIN=*` (`app.ts`, `env.ts`) |
 
 ## Resumen
 
-| Fase | ✅ | 🟡 | ⬜ |
-|---|:-:|:-:|:-:|
-| 1. Base | 2 | 1 | 0 |
-| 2. Seguridad | 3 | 0 | 2 |
-| 3. Hogar | 3 | 0 | 0 |
-| 4. Catálogos | 2 | 0 | 0 |
-| 5. Dinero | 1 | 0 | 4 |
-| 6. Datos y avisos | 0 | 0 | 2 |
-| 7. Calidad y despliegue | 0 | 2 | 2 |
-| **Total (24)** | **11** | **3** | **10** |
+| Fase | ✅ | 🟡 | ⬜ | ➖ |
+|---|:-:|:-:|:-:|:-:|
+| 1. Base | 3 | 0 | 0 | 0 |
+| 2. Seguridad | 3 | 0 | 2 | 0 |
+| 3. Hogar | 3 | 0 | 0 | 0 |
+| 4. Catálogos | 2 | 0 | 0 | 0 |
+| 5. Dinero | 3 | 0 | 2 | 0 |
+| 6. Datos y avisos | 0 | 0 | 1 | 1 |
+| 7. Calidad y despliegue | 1 | 2 | 1 | 0 |
+| **Total (24; 23 del MVP)** | **15** | **2** | **6** | **1** |
 
-**Avance:** (11 + 3 × ½) / 24 = 12,5 / 24 = **52 %**.
+**Avance del MVP:** (15 + 2 × ½) / 23 = 16 / 23 = **70 %** (72 % al confirmar el CI en verde).
 
 ## Siguientes pasos recomendados
 
-1. **5.3 Saldos + 5.4 Liquidaciones**: con los gastos ya listos, esto completa "quién le debe a quién",
-   que es lo que hoy hace el Excel.
-2. **Git y GitHub** (cierra 1.3 y habilita 7.2): sigue pendiente y es lo más barato; el proyecto aún
-   depende solo de OneDrive.
-3. **7.1 Supertest**: migrar las baterías de `pruebas-manuales/` a pruebas de integración antes de 5.5 y 6.1.
+1. **7.2**: revisar la primera corrida del workflow `ci` en el PR y marcar el check como obligatorio en
+   `develop` y `main`.
+2. **5.2 Foto de factura** y **5.5 Panel**: completan el núcleo de dinero de la app (con sus pruebas de
+   integración en `tests/integration/`).
+3. Limpiar de Supabase los datos que dejaron las baterías manuales (correos `prueba.*@casaenorden.test`):
+   desde ahora las pruebas nunca tocan Supabase.

@@ -1,0 +1,20 @@
+# PostgreSQL TEMPORAL para las pruebas automáticas (nunca Supabase).
+# Uso: docker compose -f docker-compose.test.yml up -d && npm test
+# Los datos viven en memoria (tmpfs): al detener el contenedor desaparecen.
+services:
+  postgres-pruebas:
+    image: postgres:17
+    container_name: casa-en-orden-postgres-pruebas
+    environment:
+      POSTGRES_DB: casa_en_orden_test
+      POSTGRES_USER: pruebas
+      POSTGRES_PASSWORD: pruebas
+    ports:
+      - '54329:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pruebas -d casa_en_orden_test']
+      interval: 2s
+      timeout: 3s
+      retries: 30

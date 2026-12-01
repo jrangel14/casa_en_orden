@@ -1,6 +1,6 @@
-import { literal, Transaction } from 'sequelize';
+import { Transaction } from 'sequelize';
 import type { OpcionesTx } from '../db/sequelize.js';
-import { Hogar, MiembroHogar, Rol } from '../models/index.js';
+import { Hogar, MiembroHogar, Rol, VwPermisoMiembro } from '../models/index.js';
 import type { ModoReparto } from '../models/hogar.model.js';
 
 export type HogarDatos = {
@@ -64,16 +64,7 @@ export const hogaresRepository = {
   async listarDeUsuario(usuarioId: string, { transaction }: OpcionesTx = {}): Promise<HogarDeUsuario[]> {
     const filas = await MiembroHogar.findAll({
       where: { usuarioId },
-      attributes: [
-        'porcentajeBps',
-        'fechaIngreso',
-        [
-          literal(`ARRAY(SELECT vp.permiso FROM vw_permisos_miembro vp
-                          WHERE vp.hogar_id = "MiembroHogar"."hogar_id" AND vp.usuario_id = "MiembroHogar"."usuario_id"
-                          ORDER BY vp.permiso)`),
-          'permisos',
-        ],
-      ],
+      attributes: ['porcentajeBps', 'fechaIngreso'],
       // El defaultScope (estado = 1) de Hogar y Rol se aplica también en estos include.
       include: [
         { model: Hogar, as: 'hogar', required: true, attributes: ['id', 'nombre', 'moneda', 'modoReparto'] },
@@ -82,6 +73,18 @@ export const hogaresRepository = {
       order: [['fechaIngreso', 'ASC']],
       transaction,
     });
+    if (filas.length === 0) return [];
+
+    // Permisos de todos esos hogares en UNA consulta a la vista vw_permisos_miembro (modelo VwPermisoMiembro).
+    const permisos = await VwPermisoMiembro.findAll({
+      where: { usuarioId, hogarId: filas.map((m) => m.hogar!.id) },
+      attributes: ['hogarId', 'permiso'],
+      order: [['permiso', 'ASC']],
+      raw: true,
+      transaction,
+    });
+    const porHogar = new Map<string, string[]>();
+    for (const p of permisos) porHogar.set(p.hogarId, [...(porHogar.get(p.hogarId) ?? []), p.permiso]);
 
     return filas.map((m) => {
       const { hogar, rol } = m;
@@ -93,7 +96,7 @@ export const hogaresRepository = {
         rol: { id: rol!.id, codigo: rol!.codigo, nombre: rol!.nombre },
         porcentajeBps: m.porcentajeBps,
         fechaIngreso: m.fechaIngreso,
-        permisos: m.get('permisos') as unknown as string[],
+        permisos: porHogar.get(hogar!.id) ?? [],
       };
     });
   },

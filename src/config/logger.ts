@@ -4,7 +4,8 @@ import { env } from './env.js';
 const desarrollo = env.NODE_ENV === 'development';
 
 export const logger = pino({
-  level: env.NODE_ENV === 'production' ? 'info' : 'debug',
+  // En pruebas automáticas, en silencio (los errores se ven en el resultado de cada prueba).
+  level: env.NODE_ENV === 'production' ? 'info' : env.NODE_ENV === 'test' ? 'silent' : 'debug',
   // Nunca escribir credenciales ni tokens en los logs.
   redact: {
     paths: ['req.headers.authorization', 'req.headers.cookie', '*.contrasena', '*.refreshToken', '*.accessToken'],

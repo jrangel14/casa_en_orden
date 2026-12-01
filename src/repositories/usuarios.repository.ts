@@ -1,5 +1,5 @@
-import { fn, literal, Op, Transaction } from 'sequelize';
-import { sequelize, type OpcionesTx } from '../db/sequelize.js';
+import { fn, Op, Transaction } from 'sequelize';
+import type { OpcionesTx } from '../db/sequelize.js';
 import { Hogar, MiembroHogar, Perfil, Usuario } from '../models/index.js';
 
 /** Uso interno del service: incluye el hash, que NUNCA sale en una respuesta. */
@@ -30,11 +30,20 @@ export type PerfilUsuario = {
   hogarPredeterminadoId: string | null;
 };
 
-// Los bloqueos se miden con now() de Postgres, no con el reloj del servidor de la API (D-17).
-const MINUTOS_BLOQUEO = literal(`
-  CASE WHEN "Usuario"."bloqueado_hasta" > now() AND "Usuario"."bloqueado_hasta" <> 'infinity'
-       THEN ceil(extract(epoch FROM "Usuario"."bloqueado_hasta" - now()) / 60)::int END`);
-const BLOQUEO_INDEFINIDO = literal(`COALESCE("Usuario"."bloqueado_hasta" = 'infinity', false)`);
+/**
+ * Estado del bloqueo medido con la hora de la BASE (`ahoraDb` = now() de Postgres), no con el reloj del
+ * servidor de la API (D-21). Sequelize entrega `bloqueado_hasta = 'infinity'` como `Infinity`.
+ */
+function estadoBloqueo(bloqueadoHasta: Date | number | null, ahoraDb: Date) {
+  if (bloqueadoHasta === Infinity) return { minutosBloqueo: null, bloqueoIndefinido: true };
+  if (bloqueadoHasta instanceof Date && bloqueadoHasta > ahoraDb) {
+    return { minutosBloqueo: Math.ceil((bloqueadoHasta.getTime() - ahoraDb.getTime()) / 60_000), bloqueoIndefinido: false };
+  }
+  return { minutosBloqueo: null, bloqueoIndefinido: false };
+}
+
+/** Atributo con la hora de la base, para medir bloqueos y vencimientos contra el reloj de Postgres. */
+const AHORA_DB = [fn('now'), 'ahoraDb'] as const;
 
 const ATRIBUTOS_PERFIL = [
   'nombres',
@@ -52,31 +61,30 @@ const ATRIBUTOS_PERFIL = [
 export const usuariosRepository = {
   /** Solo usuarios con estado 1: un eliminado (-1) no existe para el login. */
   async buscarCredencialesPorCorreo(correo: string, { transaction }: OpcionesTx = {}) {
-    const fila = await Usuario.findOne({
+    const fila = (await Usuario.findOne({
       where: { correo },
-      attributes: [
-        'id',
-        'correo',
-        'contrasenaHash',
-        'intentosFallidos',
-        [MINUTOS_BLOQUEO, 'minutosBloqueo'],
-        [BLOQUEO_INDEFINIDO, 'bloqueoIndefinido'],
-      ],
+      attributes: ['id', 'correo', 'contrasenaHash', 'intentosFallidos', 'bloqueadoHasta', [...AHORA_DB]],
       raw: true,
       transaction,
-    });
-    return (fila as unknown as UsuarioCredenciales | null) ?? undefined;
+    })) as unknown as (Omit<UsuarioCredenciales, 'minutosBloqueo' | 'bloqueoIndefinido'> & {
+      bloqueadoHasta: Date | number | null;
+      ahoraDb: Date;
+    }) | null;
+    if (!fila) return undefined;
+    const { bloqueadoHasta, ahoraDb, ...credenciales } = fila;
+    return { ...credenciales, ...estadoBloqueo(bloqueadoHasta, ahoraDb) } satisfies UsuarioCredenciales;
   },
 
   /** Para refrescar sesión: existe y está activo, o tiene bloqueo indefinido. Incluye eliminados. */
   async estadoAcceso(usuarioId: string, { transaction }: OpcionesTx = {}) {
-    const fila = await Usuario.scope('todos').findOne({
+    const fila = (await Usuario.scope('todos').findOne({
       where: { id: usuarioId },
-      attributes: ['estado', [BLOQUEO_INDEFINIDO, 'bloqueoIndefinido']],
+      attributes: ['estado', 'bloqueadoHasta'],
       raw: true,
       transaction,
-    });
-    return (fila as unknown as { estado: number; bloqueoIndefinido: boolean } | null) ?? undefined;
+    })) as unknown as { estado: number; bloqueadoHasta: Date | number | null } | null;
+    if (!fila) return undefined;
+    return { estado: fila.estado, bloqueoIndefinido: fila.bloqueadoHasta === Infinity };
   },
 
   /**
@@ -107,40 +115,32 @@ export const usuariosRepository = {
   },
 
   /**
-   * Suma un intento fallido. Al llegar a `maxIntentos` bloquea `minutosBloqueo` minutos y reinicia el
-   * contador. Si la cuenta ya está bloqueada no cambia nada (ni suma ni extiende) y devuelve undefined.
-   * Devuelve los minutos de bloqueo resultantes (null si no quedó bloqueada).
+   * Suma un intento fallido. Al llegar a `maxIntentos` bloquea `minutosBloqueo` minutos (desde la hora de
+   * la base) y reinicia el contador. Si la cuenta ya está bloqueada no cambia nada (ni suma ni extiende) y
+   * devuelve undefined. Devuelve los minutos de bloqueo resultantes (null si no quedó bloqueada).
+   * Debe llamarse dentro de una transacción: lee la fila con FOR UPDATE, así dos intentos simultáneos
+   * no se pisan.
    */
-  async registrarIntentoFallido(
-    id: string,
-    maxIntentos: number,
-    minutosBloqueo: number,
-    { transaction }: OpcionesTx = {},
-  ) {
-    const max = sequelize.escape(maxIntentos);
-    const minutos = sequelize.escape(minutosBloqueo);
-    const [afectadas] = await Usuario.update(
-      {
-        // En el SET, intentos_fallidos es el valor anterior a la actualización.
-        intentosFallidos: literal(`CASE WHEN intentos_fallidos + 1 >= ${max} THEN 0 ELSE intentos_fallidos + 1 END`),
-        bloqueadoHasta: literal(
-          `CASE WHEN intentos_fallidos + 1 >= ${max} THEN now() + make_interval(mins => ${minutos}) ELSE bloqueado_hasta END`,
-        ),
-      },
-      {
-        where: { id, [Op.or]: [{ bloqueadoHasta: null }, { bloqueadoHasta: { [Op.lte]: fn('now') } }] },
-        transaction,
-      },
-    );
-    if (afectadas === 0) return undefined;
-
-    const fila = await Usuario.findOne({
+  async registrarIntentoFallido(id: string, maxIntentos: number, minutosBloqueo: number, { transaction }: OpcionesTx = {}) {
+    const fila = (await Usuario.findOne({
       where: { id },
-      attributes: [[MINUTOS_BLOQUEO, 'minutosBloqueo']],
+      attributes: ['intentosFallidos', 'bloqueadoHasta', [...AHORA_DB]],
+      ...(transaction && { lock: Transaction.LOCK.UPDATE }),
       raw: true,
       transaction,
-    });
-    return fila as unknown as { minutosBloqueo: number | null };
+    })) as unknown as { intentosFallidos: number; bloqueadoHasta: Date | number | null; ahoraDb: Date } | null;
+    if (!fila) return undefined;
+    const actual = estadoBloqueo(fila.bloqueadoHasta, fila.ahoraDb);
+    if (actual.bloqueoIndefinido || actual.minutosBloqueo !== null) return undefined;
+
+    const intentos = fila.intentosFallidos + 1;
+    if (intentos >= maxIntentos) {
+      const hasta = new Date(fila.ahoraDb.getTime() + minutosBloqueo * 60_000);
+      await Usuario.update({ intentosFallidos: 0, bloqueadoHasta: hasta }, { where: { id }, transaction });
+      return { minutosBloqueo };
+    }
+    await Usuario.update({ intentosFallidos: intentos }, { where: { id }, transaction });
+    return { minutosBloqueo: null };
   },
 
   async registrarAccesoExitoso(id: string, { transaction }: OpcionesTx = {}) {

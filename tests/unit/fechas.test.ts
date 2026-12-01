@@ -3,8 +3,10 @@ import {
   diasEntre,
   fechaVencimiento,
   hoyEnZona,
+  mesesEntre,
   parsearPeriodo,
   primerDiaDelPeriodo,
+  sumarMeses,
   zonaValida,
 } from '../../src/utils/fechas.js';
 
@@ -44,5 +46,18 @@ describe('periodos', () => {
   it('primer día del periodo y periodo inválido', () => {
     expect(primerDiaDelPeriodo(parsearPeriodo('2026-02'))).toBe('2026-02-01');
     expect(() => parsearPeriodo('2026-13')).toThrow(RangeError);
+  });
+});
+
+describe('sumarMeses y mesesEntre', () => {
+  it('suma y resta meses cruzando años', () => {
+    expect(sumarMeses('2026-12', -5)).toBe('2026-07');
+    expect(sumarMeses('2026-02', -3)).toBe('2025-11');
+    expect(sumarMeses('2026-11', 2)).toBe('2027-01');
+  });
+  it('cuenta meses con ambos extremos incluidos', () => {
+    expect(mesesEntre('2026-07', '2026-12')).toBe(6);
+    expect(mesesEntre('2025-01', '2026-12')).toBe(24);
+    expect(mesesEntre('2026-12', '2026-11')).toBe(0);
   });
 });

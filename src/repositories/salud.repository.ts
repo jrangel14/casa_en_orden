@@ -1,11 +1,16 @@
-import { QueryTypes } from 'sequelize';
-import { sequelize } from '../db/sequelize.js';
+import { col, fn } from 'sequelize';
 import { Rol } from '../models/index.js';
 
 export const saludRepository = {
-  /** Hora de la base y número de roles activos (defaultScope estado = 1). */
+  /** Hora de la base y número de roles activos, en una sola consulta (agregación sobre `roles`). */
   async verificarBaseDatos() {
-    const [fila] = await sequelize.query<{ ahora: Date }>('SELECT now() AS ahora', { type: QueryTypes.SELECT });
-    return { ahora: fila?.ahora, roles: await Rol.count() };
+    const fila = (await Rol.findOne({
+      attributes: [
+        [fn('now'), 'ahora'],
+        [fn('count', col('id')), 'roles'],
+      ],
+      raw: true,
+    })) as unknown as { ahora: Date; roles: string };
+    return { ahora: fila.ahora, roles: Number(fila.roles) };
   },
 };
