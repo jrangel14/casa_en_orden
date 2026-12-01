@@ -28,7 +28,10 @@ Modelo de datos: `docs/modelo-datos.md` · Avance: `docs/plan-backend.md`. Léel
 npm install
 npm run dev         # tsx watch con .env → http://localhost:3000/api/v1
 npm run typecheck   # tsc --noEmit
-npm test            # pruebas unitarias (Vitest, tests/unit/)
+docker compose -f docker-compose.test.yml up -d   # PostgreSQL 17 de pruebas (puerto 54329)
+npm test            # todas: unitarias (tests/unit/) + integración con Supertest (tests/integration/)
+npm run test:unit   # solo unitarias (no necesitan base)
+npm run test:watch  # Vitest en modo watch
 npm run build       # compila a dist/
 npm start           # node dist/server.js
 ```
@@ -124,9 +127,19 @@ Reglas de capas (las detalla `.claude/rules/`):
 El avance se lleva en **[docs/plan-backend.md](docs/plan-backend.md)**: 7 fases y 24 puntos con marca
 (✅ / 🟡 / ⬜) y la evidencia en archivos y endpoints. Es la única fuente del avance; no duplicarlo aquí.
 
-Resumen al 2026-12-01: **65 % del MVP** (14 ✅, 2 🟡, 7 ⬜; la importación del Excel pasó a V2, D-18).
-Hechas: base, seguridad de sesión, hogares, catálogos, gastos con reparto, saldos y liquidaciones.
-Siguientes: GitHub Actions (7.2), foto de factura (5.2) y panel (5.5).
+Resumen al 2026-12-01: **70 % del MVP** (15 ✅, 2 🟡, 6 ⬜; la importación del Excel pasó a V2, D-18).
+Hechas: base, seguridad de sesión, hogares, catálogos, gastos con reparto, saldos y liquidaciones, y
+pruebas automáticas (166, unitarias + integración). CI en `.github/workflows/ci.yml` (falta confirmar
+la primera corrida en verde). Siguientes: foto de factura (5.2) y panel (5.5).
+
+## Pruebas
+
+- Las de integración corren contra un PostgreSQL de pruebas (`.env.test`, copiar de `.env.test.example`),
+  **NUNCA contra Supabase**: el setup aborta si `DB_HOST` contiene "supabase" (D-45). Aplica las
+  migraciones desde cero y limpia las tablas entre archivos (menos roles y permisos).
+- Toda funcionalidad nueva lleva su suite en `tests/integration/<modulo>.test.ts` (usar `tests/helpers/`:
+  `crearContexto`, `registrar`, `crearHogar`, `unir`, `crearGasto`…) y las funciones puras en `tests/unit/`.
+- Fechas relativas a hoy con `hoyYManana()` para que el CI no falle cuando avance el calendario.
 
 ## Cómo trabajar en este repo
 
