@@ -8,6 +8,7 @@ import categoriasRoutes from './categorias.routes.js';
 import serviciosRoutes from './servicios.routes.js';
 import gastosRoutes from './gastos.routes.js';
 import saldosRoutes from './saldos.routes.js';
+import panelRoutes from './panel.routes.js';
 import liquidacionesRoutes from './liquidaciones.routes.js';
 import {
   crearHogarSchema,
@@ -72,5 +73,6 @@ hogar.use('/servicios-recurrentes', serviciosRoutes);
 hogar.use('/gastos', gastosRoutes);
 hogar.use('/saldos', saldosRoutes);
 hogar.use('/liquidaciones', liquidacionesRoutes);
+hogar.use('/panel', panelRoutes);
 
 export default router;

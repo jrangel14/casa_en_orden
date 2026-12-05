@@ -18,9 +18,13 @@ export type Contexto = { app: Express; api: Cliente; cerrar: () => Promise<void>
  * del 429). `config/env.ts` se valida al importarse, así que se reinician los módulos, se fijan las variables
  * y se importa de nuevo. `cerrar()` cierra la conexión y deja el entorno como estaba.
  */
-export async function crearContexto(variables: Record<string, string> = {}): Promise<Contexto> {
+export async function crearContexto(variables: Record<string, string | undefined> = {}): Promise<Contexto> {
   const anteriores = Object.fromEntries(Object.keys(variables).map((k) => [k, process.env[k]]));
-  Object.assign(process.env, variables);
+  // undefined = quitar la variable (para probar los valores por defecto de env.ts).
+  for (const [k, v] of Object.entries(variables)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
   vi.resetModules();
   const { crearApp } = await import('../../src/app.js');
   const { sequelize } = await import('../../src/db/sequelize.js');
