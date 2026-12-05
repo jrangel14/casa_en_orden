@@ -26,7 +26,7 @@ const esquema = z.object({
   // Cupos por hogar (activos).
   MAX_CATEGORIAS_POR_HOGAR: z.coerce.number().int().min(1).default(50),
   MAX_SERVICIOS_POR_HOGAR: z.coerce.number().int().min(1).default(20),
-  // Saltos de proxy de confianza para tomar la IP de X-Forwarded-For: 1 en Azure, 0 en local (sin proxy).
+  // Saltos de proxy de confianza para tomar la IP de X-Forwarded-For: 1 detrás del proxy del hosting, 0 en local (sin proxy).
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(1),
   // Registrar cada consulta SQL (solo fuera de producción). "true" / "false".
   LOG_SQL: z.stringbool().default(false),

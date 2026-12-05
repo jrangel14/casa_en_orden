@@ -21,7 +21,7 @@ function rutaCompleta(req: IncomingMessage) {
 export function crearApp() {
   const app = express();
 
-  // Proxies de confianza para tomar la IP real de X-Forwarded-For (1 = el de Azure Container Apps).
+  // Proxies de confianza para tomar la IP real de X-Forwarded-For (1 = el proxy del hosting).
   // Con 0 (local, sin proxy) se ignora el encabezado: así el cliente no puede falsear su IP.
   app.set('trust proxy', env.TRUST_PROXY);
 

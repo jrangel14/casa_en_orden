@@ -19,7 +19,7 @@ Modelo de datos: `docs/modelo-datos.md` · Avance: `docs/plan-backend.md`. Léel
 - Validación: Zod 4 · Logs: pino · Seguridad: helmet, cors
 - Auth propia: JWT (access corto + refresh opaco con rotación en tabla `sesiones`, guardado como
   HMAC-SHA256), contraseñas argon2id, `express-rate-limit` por IP
-- CI/CD: GitHub + GitHub Actions. Hosting de la API: Azure Container Apps (pendiente)
+- CI/CD: GitHub + GitHub Actions. Hosting de la API: pendiente (Railway o Render)
 - App móvil (otro repo): React Native + Expo SDK 58, React Native Paper, TanStack Query + Axios
 
 ## Comandos
@@ -127,10 +127,10 @@ Reglas de capas (las detalla `.claude/rules/`):
 El avance se lleva en **[docs/plan-backend.md](docs/plan-backend.md)**: 7 fases y 24 puntos con marca
 (✅ / 🟡 / ⬜) y la evidencia en archivos y endpoints. Es la única fuente del avance; no duplicarlo aquí.
 
-Resumen al 2026-12-01: **70 % del MVP** (15 ✅, 2 🟡, 6 ⬜; la importación del Excel pasó a V2, D-18).
-Hechas: base, seguridad de sesión, hogares, catálogos, gastos con reparto, saldos y liquidaciones, y
-pruebas automáticas (166, unitarias + integración). CI en `.github/workflows/ci.yml` (falta confirmar
-la primera corrida en verde). Siguientes: foto de factura (5.2) y panel (5.5).
+Resumen al 2026-12-04: **80 % del MVP** (17 ✅, 1 🟡, 4 ⬜ de 22; pasaron a V2 la importación del Excel,
+D-18, y la foto de la factura, D-46). Hechas: base, seguridad de sesión, hogares, catálogos, gastos con
+reparto, saldos y liquidaciones, panel de inicio, pruebas automáticas (182) y CI en verde. Siguientes:
+push y recordatorios (6.2), verificación de correo y eliminar cuenta (2.4, 2.5), despliegue (7.3) y CORS (7.4).
 
 ## Pruebas
 

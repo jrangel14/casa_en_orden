@@ -22,7 +22,7 @@ real y recibir recomendaciones financieras con los datos propios del hogar.
 | Módulo | Funcionalidad |
 |---|---|
 | Hogar y miembros | Crear hogar, invitar con código, regla de reparto (igual o porcentajes) |
-| Servicios recurrentes | Luz, agua, gas, administración, internet; vencimiento y recordatorio; foto de factura |
+| Servicios recurrentes | Luz, agua, gas, administración, internet; vencimiento y recordatorio; foto de factura (V2) |
 | Mercado y gastos variables | Registro rápido de tienda, monto y pagador |
 | Balance | Saldo mensual y acumulado, liquidaciones, historial |
 | Panel | Tendencias por servicio, gasto por categoría, comparación con el promedio |
@@ -35,8 +35,8 @@ Se presenta como "sugerencias educativas", no asesoría profesional. Cumplir Ley
 
 | Fase | Alcance |
 |---|---|
-| MVP | Hogares, gastos con foto, reparto, balance, liquidaciones, importación del Excel, push de vencimientos, panel básico; distribución interna (TestFlight / Google Play interno) |
-| V2 | Lectura de facturas con IA, login con Google y Apple, E2E con Maestro, publicación en tiendas |
+| MVP | Hogares, gastos, reparto, balance, liquidaciones, importación del Excel, push de vencimientos, panel básico; distribución interna (TestFlight / Google Play interno) |
+| V2 | Foto de la factura (Supabase Storage), lectura de facturas con IA, login con Google y Apple, E2E con Maestro, publicación en tiendas |
 | V3 | Motor de recomendaciones, metas, asistente IA, apertura a otros hogares, panel web opcional |
 
 Modelo de negocio: freemium. Gratis un hogar básico; premium con IA y metas ≈ $10.000–15.000 COP/mes.
@@ -45,8 +45,8 @@ Modelo de negocio: freemium. Gratis un hogar básico; premium con IA y metas ≈
 
 0. Preparación: repos, Expo + Paper, API Express, Supabase, cuentas de tiendas, EAS, pipeline.
 1. Cuentas y hogar: registro/login, crear hogar, invitar, reparto.
-2. Gastos: servicios y mercado, foto de factura, editar e inactivar.
+2. Gastos: servicios y mercado, editar e inactivar (la foto de factura pasa a V2, D-46).
 3. Balance y recordatorios: saldos, liquidaciones, importar Excel, push de vencimientos.
-4. Panel y publicación: gráficas, API en Azure, TestFlight y Google Play interno.
+4. Panel y publicación: gráficas, API en el hosting (pendiente: Railway o Render), TestFlight y Google Play interno.
 
 Criterio de éxito: reemplazar por completo el Excel en el hogar de los fundadores.

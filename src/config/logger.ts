@@ -12,7 +12,7 @@ export const logger = pino({
     censor: '[OCULTO]',
   },
   // En desarrollo, líneas legibles ("12:40:20 INFO: POST /api/v1/auth/login → 401 (324 ms)").
-  // En producción y en pruebas, JSON (lo que esperan Azure y las herramientas de logs).
+  // En producción y en pruebas, JSON (lo que esperan el hosting y las herramientas de logs).
   ...(desarrollo && {
     transport: {
       target: 'pino-pretty',
