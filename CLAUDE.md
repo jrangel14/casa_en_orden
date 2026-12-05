@@ -127,11 +127,12 @@ Reglas de capas (las detalla `.claude/rules/`):
 El avance se lleva en **[docs/plan-backend.md](docs/plan-backend.md)**: 7 fases y 24 puntos con marca
 (✅ / 🟡 / ⬜) y la evidencia en archivos y endpoints. Es la única fuente del avance; no duplicarlo aquí.
 
-Resumen al 2026-12-04: **84 % del MVP** (18 ✅, 1 🟡, 3 ⬜ de 22; pasaron a V2 la importación del Excel,
+Resumen al 2026-12-04: **89 % del MVP** (19 ✅, 1 🟡, 2 ⬜ de 22; pasaron a V2 la importación del Excel,
 D-18, y la foto de la factura, D-46). Hechas: base, seguridad de sesión, hogares, catálogos, gastos con
-reparto, saldos y liquidaciones, panel de inicio, pruebas automáticas (197), CI en verde y endurecimiento
-para producción (CORS con lista, D-49). Imagen Docker lista y probada en local; falta el primer despliegue
-en Railway (7.3). Siguientes: push y recordatorios (6.2), verificación de correo y eliminar cuenta (2.4, 2.5).
+reparto, saldos y liquidaciones, panel de inicio, eliminar cuenta y política de datos (D-50, D-51), pruebas
+automáticas (219), CI en verde y endurecimiento para producción (D-49). Pendiente de aplicar en Supabase:
+`20261204180000_eliminar_cuenta_politica_datos.sql`; luego el primer despliegue en Railway (7.3).
+Siguientes: push y recordatorios (6.2) y verificación de correo (2.4).
 
 ## Pruebas
 

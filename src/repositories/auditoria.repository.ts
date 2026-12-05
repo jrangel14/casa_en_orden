@@ -26,4 +26,12 @@ export const auditoriaRepository = {
       { transaction },
     );
   },
+
+  /**
+   * Al eliminar la cuenta: las filas de auditoría del usuario se conservan (registro de seguridad) pero sin
+   * su IP, que es un dato personal.
+   */
+  async borrarIpDeUsuario(usuarioId: string, { transaction }: OpcionesTx = {}) {
+    await Auditoria.scope('todos').update({ ip: null }, { where: { usuarioId }, transaction });
+  },
 };

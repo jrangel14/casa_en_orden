@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 import { ESTADO } from '../constants/estado.js';
 import { AppError, NoEncontradoError, ProhibidoError } from '../errors/app-error.js';
 import { hogaresRepository, type HogarDatos } from '../repositories/hogares.repository.js';
-import { miembrosRepository } from '../repositories/miembros.repository.js';
+import { miembrosRepository, type Membresia } from '../repositories/miembros.repository.js';
 import { invitacionesRepository } from '../repositories/invitaciones.repository.js';
 import { categoriasRepository, type TipoCategoria } from '../repositories/categorias.repository.js';
 import { usuariosRepository } from '../repositories/usuarios.repository.js';
@@ -64,6 +64,39 @@ async function redistribuirTrasRetiro(hogar: HogarDatos, porcentajeLiberado: num
   }
 }
 
+/**
+ * Retira a un miembro que NO es el propietario, dentro de una transacción que ya tiene el hogar bloqueado:
+ * estado -1 + fecha_retiro, porcentajes redistribuidos (siguen sumando 10000), hogar predeterminado
+ * reemplazado y auditoría. Lo usan "retirar miembro", "salir" y la eliminación de cuenta.
+ */
+export async function retirarEnTransaccion(
+  hogar: HogarDatos,
+  miembro: Membresia,
+  usuarioId: string,
+  auditoria: { accion: string; actorId: string; ip: string | null },
+  transaction: Transaction,
+) {
+  // El porcentaje que libera se leyó con el hogar bloqueado: no pudo cambiar entre medio.
+  await miembrosRepository.retirar(hogar.id, usuarioId, { transaction });
+  await redistribuirTrasRetiro(hogar, miembro.porcentajeBps, transaction);
+  await usuariosRepository.reemplazarHogarPredeterminado(usuarioId, hogar.id, { transaction });
+  await auditoriaRepository.registrar(
+    {
+      accion: auditoria.accion,
+      entidad: 'miembros_hogar',
+      entidadId: miembro.id,
+      hogarId: hogar.id,
+      usuarioId: auditoria.actorId,
+      datos: { usuarioId },
+      ip: auditoria.ip,
+    },
+    { transaction },
+  );
+}
+
+/** Bloquea el hogar (FOR UPDATE) y lo devuelve; 404 si no existe o está inactivo. */
+export { bloquearOFallar as bloquearHogarOFallar };
+
 /** Retiro común a "retirar miembro" (lo hace un administrador) y "salir" (lo hace el propio miembro). */
 async function retirarMiembro(
   hogarId: string,
@@ -81,15 +114,7 @@ async function retirarMiembro(
         accion === 'SALIR_HOGAR' ? 'El propietario no puede salir del hogar' : 'No se puede retirar al propietario',
       );
     }
-
-    // El porcentaje que libera se leyó con el hogar bloqueado: no pudo cambiar entre medio.
-    await miembrosRepository.retirar(hogarId, usuarioId, { transaction });
-    await redistribuirTrasRetiro(hogar, miembro.porcentajeBps, transaction);
-    await usuariosRepository.reemplazarHogarPredeterminado(usuarioId, hogarId, { transaction });
-    await auditoriaRepository.registrar(
-      { accion, entidad: 'miembros_hogar', entidadId: miembro.id, hogarId, usuarioId: actorId, datos: { usuarioId }, ip: ctx.ip },
-      { transaction },
-    );
+    await retirarEnTransaccion(hogar, miembro, usuarioId, { accion, actorId, ip: ctx.ip }, transaction);
   });
 }
 
@@ -379,5 +404,39 @@ export const hogaresService = {
 
   salir(hogarId: string, usuarioId: string, ctx: ContextoPeticion) {
     return retirarMiembro(hogarId, usuarioId, usuarioId, 'SALIR_HOGAR', ctx);
+  },
+
+  /**
+   * Solo el PROPIETARIO transfiere la propiedad a otro miembro activo. En una transacción con el hogar
+   * bloqueado: el actual pasa a ADMINISTRADOR y luego el nuevo a PROPIETARIO (en ese orden, por el índice
+   * de "un solo propietario activo"). Los porcentajes no cambian (D-50).
+   */
+  async transferirPropiedad(hogarId: string, actorId: string, nuevoPropietarioId: string, ctx: ContextoPeticion) {
+    await sequelize.transaction(async (transaction) => {
+      await bloquearOFallar(hogarId, transaction);
+      const actor = await miembrosRepository.buscarVigente(hogarId, actorId, { transaction });
+      if (actor?.rolId !== ROL.PROPIETARIO) throw new ProhibidoError('Solo el propietario puede transferir la propiedad');
+      if (nuevoPropietarioId === actorId) {
+        throw new AppError('Ya eres el propietario del hogar', 400, 'MIEMBRO_INVALIDO');
+      }
+      const nuevo = await miembrosRepository.buscarVigente(hogarId, nuevoPropietarioId, { transaction });
+      if (!nuevo) throw new AppError('El nuevo propietario debe ser un miembro activo del hogar', 400, 'MIEMBRO_INVALIDO');
+
+      await miembrosRepository.actualizar(hogarId, actorId, { rolId: ROL.ADMINISTRADOR }, { transaction });
+      await miembrosRepository.actualizar(hogarId, nuevoPropietarioId, { rolId: ROL.PROPIETARIO }, { transaction });
+      await auditoriaRepository.registrar(
+        {
+          accion: 'TRANSFERIR_PROPIEDAD',
+          entidad: 'miembros_hogar',
+          entidadId: nuevo.id,
+          hogarId,
+          usuarioId: actorId,
+          datos: { anteriorPropietarioId: actorId, nuevoPropietarioId, rolAnteriorDelNuevo: nuevo.rolId },
+          ip: ctx.ip,
+        },
+        { transaction },
+      );
+    });
+    return hogaresService.obtenerDetalle(hogarId);
   },
 };

@@ -35,6 +35,8 @@ const esquema = z.object({
   LOG_SQL: z.stringbool().default(false),
   // Orígenes web permitidos, separados por comas (ver utils/entorno.ts). Las peticiones sin Origin (app nativa) siempre pasan.
   CORS_ORIGENES: z.string().optional(),
+  // Versión vigente de la política de tratamiento de datos (Ley 1581): se guarda con la fecha al registrarse.
+  POLITICA_DATOS_VERSION: z.string().trim().min(1).max(20).default('2026-12'),
 });
 
 const resultado = esquema.safeParse(process.env);

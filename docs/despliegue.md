@@ -44,6 +44,7 @@ Railway las inyecta como variables del proceso; la API no lee `.env` en el conte
 | `MAX_SERVICIOS_POR_HOGAR` | — | `20` | Servicios recurrentes activos por hogar |
 | `TRUST_PROXY` | — | **No definirla** (vale 1 en producción) | Saltos de proxy de confianza para tomar la IP real de `X-Forwarded-For` (Railway tiene un proxy delante). Afecta el rate limit y la IP de la auditoría |
 | `CORS_ORIGENES` | — | **No definirla** mientras solo exista la app nativa | Orígenes web permitidos, separados por comas (`https://app.casaenorden.co`). La app nativa no envía `Origin` y siempre pasa; un origen fuera de la lista recibe 403 `ORIGEN_NO_PERMITIDO` |
+| `POLITICA_DATOS_VERSION` | — | Versión publicada de la política (p. ej. `2026-12`) | Se guarda con la fecha cuando alguien se registra (Ley 1581). Al publicar una política nueva, subir la versión |
 | `LOG_SQL` | — | No definirla | En producción se ignora: el SQL nunca se registra |
 
 Generar cada secreto (uno distinto por variable):

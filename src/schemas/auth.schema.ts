@@ -24,6 +24,8 @@ export const registroSchema = z.strictObject({
     .max(80)
     .nullish()
     .transform((v) => v || null),
+  // Ley 1581: aceptación expresa de la política de tratamiento de datos (se guarda la versión y la fecha).
+  aceptaPoliticaDatos: z.literal(true, { error: 'Debes aceptar la política de tratamiento de datos' }),
 });
 
 export const loginSchema = z.strictObject({

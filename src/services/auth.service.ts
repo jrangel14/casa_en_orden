@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { ESTADO } from '../constants/estado.js';
 import { AppError, NoAutorizadoError } from '../errors/app-error.js';
-import { usuariosRepository } from '../repositories/usuarios.repository.js';
+import { usuariosRepository, type UsuarioCredenciales } from '../repositories/usuarios.repository.js';
 import { sesionesRepository, type SesionInfo } from '../repositories/sesiones.repository.js';
 import { auditoriaRepository } from '../repositories/auditoria.repository.js';
 import { hogaresRepository } from '../repositories/hogares.repository.js';
@@ -101,6 +101,56 @@ async function rechazarTokenRevocado(sesion: SesionInfo, ctx: ContextoPeticion):
   );
 }
 
+/**
+ * Confirma la contraseña de un usuario con las mismas reglas de bloqueo del login (lo usan el login y la
+ * eliminación de cuenta):
+ * - Bloqueada (bloqueado_hasta > now()): 423, sin verificar la contraseña ni sumar intentos.
+ * - Incorrecta: suma un intento (FOR UPDATE); el intento que bloquea responde 423, los demás 401 con
+ *   `mensajeError`. Se audita INICIO_FALLIDO con el `motivo` (y CUENTA_BLOQUEADA al bloquear).
+ */
+export async function comprobarContrasena(
+  usuario: UsuarioCredenciales,
+  contrasena: string,
+  ctx: ContextoPeticion,
+  { motivo, mensajeError }: { motivo: string; mensajeError: string },
+) {
+  if (usuario.bloqueoIndefinido) {
+    await auditarInicioFallido('BLOQUEO_INDEFINIDO', usuario.id, ctx);
+    throw errorBloqueoIndefinido();
+  }
+  if (usuario.minutosBloqueo !== null) {
+    await auditarInicioFallido('CUENTA_BLOQUEADA', usuario.id, ctx);
+    throw errorCuentaBloqueada(usuario.minutosBloqueo);
+  }
+
+  // Sin hash (solo cuentas eliminadas, que no llegan aquí) se trata como contraseña incorrecta.
+  if (usuario.contrasenaHash && (await verificarContrasena(usuario.contrasenaHash, contrasena))) return;
+
+  const intento = await sequelize.transaction(async (transaction) => {
+    const r = await usuariosRepository.registrarIntentoFallido(usuario.id, MAX_INTENTOS_FALLIDOS, MINUTOS_BLOQUEO, {
+      transaction,
+    });
+    await auditarInicioFallido(motivo, usuario.id, ctx, transaction);
+    if (r?.minutosBloqueo != null) {
+      await auditoriaRepository.registrar(
+        {
+          accion: 'CUENTA_BLOQUEADA',
+          entidad: 'usuarios',
+          entidadId: usuario.id,
+          usuarioId: usuario.id,
+          datos: { intentos: MAX_INTENTOS_FALLIDOS, minutos: MINUTOS_BLOQUEO },
+          ip: ctx.ip,
+        },
+        { transaction },
+      );
+    }
+    return r;
+  });
+  // El intento que bloquea la cuenta ya responde 423.
+  if (intento?.minutosBloqueo != null) throw errorCuentaBloqueada(intento.minutosBloqueo);
+  throw new NoAutorizadoError(mensajeError);
+}
+
 /** Audita un inicio fallido. No guarda el correo intentado ni la contraseña. */
 function auditarInicioFallido(motivo: string, usuarioId: string | null, ctx: ContextoPeticion, transaction?: Transaction) {
   return auditoriaRepository.registrar(
@@ -122,7 +172,10 @@ export const authService = {
     try {
       resultado = await sequelize.transaction(async (transaction) => {
         // Nace activo (estado 1) y sin verificar (correo_verificado_en NULL); la verificación queda pendiente.
-        const usuario = await usuariosRepository.crear({ correo: datos.correo, contrasenaHash }, { transaction });
+        const usuario = await usuariosRepository.crear(
+          { correo: datos.correo, contrasenaHash, politicaDatosVersion: env.POLITICA_DATOS_VERSION },
+          { transaction },
+        );
         await usuariosRepository.crearPerfil(
           { usuarioId: usuario.id, nombres: datos.nombres, apellidos: datos.apellidos },
           { transaction },
@@ -153,44 +206,11 @@ export const authService = {
       throw new NoAutorizadoError(MENSAJE_CREDENCIALES);
     }
 
-    // Bloqueada (bloqueado_hasta > now()): no se verifica la contraseña, no suma intentos ni extiende el bloqueo.
-    if (usuario.bloqueoIndefinido) {
-      await auditarInicioFallido('BLOQUEO_INDEFINIDO', usuario.id, ctx);
-      throw errorBloqueoIndefinido();
-    }
-    if (usuario.minutosBloqueo !== null) {
-      await auditarInicioFallido('CUENTA_BLOQUEADA', usuario.id, ctx);
-      throw errorCuentaBloqueada(usuario.minutosBloqueo);
-    }
-
-    if (!(await verificarContrasena(usuario.contrasenaHash, datos.contrasena))) {
-      const intento = await sequelize.transaction(async (transaction) => {
-        const r = await usuariosRepository.registrarIntentoFallido(
-          usuario.id,
-          MAX_INTENTOS_FALLIDOS,
-          MINUTOS_BLOQUEO,
-          { transaction },
-        );
-        await auditarInicioFallido('CONTRASENA_INCORRECTA', usuario.id, ctx, transaction);
-        if (r?.minutosBloqueo != null) {
-          await auditoriaRepository.registrar(
-            {
-              accion: 'CUENTA_BLOQUEADA',
-              entidad: 'usuarios',
-              entidadId: usuario.id,
-              usuarioId: usuario.id,
-              datos: { intentos: MAX_INTENTOS_FALLIDOS, minutos: MINUTOS_BLOQUEO },
-              ip: ctx.ip,
-            },
-            { transaction },
-          );
-        }
-        return r;
-      });
-      // El intento que bloquea la cuenta ya responde 423.
-      if (intento?.minutosBloqueo != null) throw errorCuentaBloqueada(intento.minutosBloqueo);
-      throw new NoAutorizadoError(MENSAJE_CREDENCIALES);
-    }
+    // Bloqueada: no se verifica la contraseña, no suma intentos ni extiende el bloqueo (comprobarContrasena).
+    await comprobarContrasena(usuario, datos.contrasena, ctx, {
+      motivo: 'CONTRASENA_INCORRECTA',
+      mensajeError: MENSAJE_CREDENCIALES,
+    });
 
     const tokens = await sequelize.transaction(async (transaction) => {
       await usuariosRepository.registrarAccesoExitoso(usuario.id, { transaction });

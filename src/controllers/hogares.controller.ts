@@ -7,6 +7,7 @@ import type {
   CrearInvitacionEntrada,
   EditarHogarEntrada,
   EditarMiembroEntrada,
+  TransferirPropiedadEntrada,
   UnirseEntrada,
 } from '../schemas/hogares.schema.js';
 
@@ -33,6 +34,11 @@ export const hogaresController = {
   async unirse(req: Request, res: Response) {
     const { codigo } = req.body as UnirseEntrada;
     res.json(await hogaresService.unirse(usuarioActual(req), codigo, contexto(req)));
+  },
+
+  async transferirPropiedad(req: Request, res: Response) {
+    const { usuarioId } = req.body as TransferirPropiedadEntrada;
+    res.json(await hogaresService.transferirPropiedad(hogarActual(req), usuarioActual(req), usuarioId, contexto(req)));
   },
 
   async salir(req: Request, res: Response) {

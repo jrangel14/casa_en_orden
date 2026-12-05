@@ -43,7 +43,10 @@ export const editarMiembroSchema = z
   })
   .refine((d) => d.rolId !== undefined || d.porcentajeBps !== undefined, 'Envía rolId o porcentajeBps');
 
+export const transferirPropiedadSchema = z.strictObject({ usuarioId: z.uuid('usuarioId inválido') });
+
 export type ModoReparto = z.infer<typeof modoReparto>;
+export type TransferirPropiedadEntrada = z.infer<typeof transferirPropiedadSchema>;
 export type CrearHogarEntrada = z.infer<typeof crearHogarSchema>;
 export type EditarHogarEntrada = z.infer<typeof editarHogarSchema>;
 export type CrearInvitacionEntrada = z.infer<typeof crearInvitacionSchema>;
