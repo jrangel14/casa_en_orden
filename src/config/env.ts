@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { leerOrigenes, trustProxyPorDefecto } from '../utils/entorno.js';
+import { erroresConfigCorreo, leerOrigenes, trustProxyPorDefecto } from '../utils/entorno.js';
 
 const esquema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -35,12 +35,29 @@ const esquema = z.object({
   LOG_SQL: z.stringbool().default(false),
   // Orígenes web permitidos, separados por comas (ver utils/entorno.ts). Las peticiones sin Origin (app nativa) siempre pasan.
   CORS_ORIGENES: z.string().optional(),
+  // Versión vigente de la política de tratamiento de datos (Ley 1581): se guarda con la fecha al registrarse.
+  POLITICA_DATOS_VERSION: z.string().trim().min(1).max(20).default('2026-12'),
+  // Correo (D-53): "consola" escribe los códigos en el log (desarrollo); "brevo" los envía por la API de Brevo.
+  // En pruebas (NODE_ENV=test) siempre se usa un buzón en memoria: nunca se envían correos reales.
+  CORREO_PROVEEDOR: z.enum(['consola', 'brevo']).default('consola'),
+  BREVO_API_KEY: z.string().trim().min(1).optional(),
+  CORREO_REMITENTE: z.email('CORREO_REMITENTE debe ser un correo').optional(),
+  CORREO_REMITENTE_NOMBRE: z.string().trim().min(1).max(70).default('Casa en Orden'),
 });
 
 const resultado = esquema.safeParse(process.env);
 
 if (!resultado.success) {
   console.error('Variables de entorno inválidas:', z.flattenError(resultado.error).fieldErrors);
+  process.exit(1);
+}
+
+const erroresCorreo = erroresConfigCorreo(
+  { proveedor: resultado.data.CORREO_PROVEEDOR, brevoApiKey: resultado.data.BREVO_API_KEY, remitente: resultado.data.CORREO_REMITENTE },
+  resultado.data.NODE_ENV,
+);
+if (Object.keys(erroresCorreo).length > 0) {
+  console.error('Variables de entorno inválidas:', erroresCorreo);
   process.exit(1);
 }
 

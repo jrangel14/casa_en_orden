@@ -1,4 +1,4 @@
-import { fn } from 'sequelize';
+import { col, fn } from 'sequelize';
 import type { OpcionesTx } from '../db/sequelize.js';
 import { ESTADO } from '../constants/estado.js';
 import { Hogar, MiembroHogar, Perfil, Rol } from '../models/index.js';
@@ -26,7 +26,76 @@ export type MiembroDetalle = {
 
 const ATRIBUTOS_MEMBRESIA = ['id', 'rolId', 'estado', 'porcentajeBps'] as const;
 
+/** Membresía activa de un usuario con lo necesario para decidir si puede eliminar su cuenta. */
+export type MembresiaDeUsuario = Membresia & { hogarId: string; hogarNombre: string; miembrosActivos: number };
+
+/** Historial de membresías (activas y retiradas) para exportar los datos del usuario. */
+export type MembresiaHistorial = {
+  hogar: { id: string; nombre: string; activo: boolean };
+  rol: { codigo: string; nombre: string };
+  porcentajeBps: number;
+  fechaIngreso: Date;
+  fechaRetiro: Date | null;
+  activa: boolean;
+};
+
 export const miembrosRepository = {
+  /**
+   * Membresías ACTIVAS del usuario en hogares activos, con cuántos miembros activos tiene cada hogar
+   * (él incluido). Ordenadas por hogar, para bloquear los hogares siempre en el mismo orden.
+   */
+  async activasDeUsuario(usuarioId: string, { transaction }: OpcionesTx = {}): Promise<MembresiaDeUsuario[]> {
+    const filas = (await MiembroHogar.findAll({
+      where: { usuarioId },
+      attributes: [...ATRIBUTOS_MEMBRESIA, 'hogarId'],
+      include: [{ model: Hogar, as: 'hogar', required: true, attributes: ['nombre'] }],
+      order: [['hogarId', 'ASC']],
+      raw: true,
+      nest: true,
+      transaction,
+    })) as unknown as (Membresia & { hogarId: string; hogar: { nombre: string } })[];
+    if (filas.length === 0) return [];
+    const conteos = (await MiembroHogar.findAll({
+      where: { hogarId: filas.map((f) => f.hogarId) },
+      attributes: ['hogarId', [fn('count', col('id')), 'n']],
+      group: ['hogar_id'],
+      raw: true,
+      transaction,
+    })) as unknown as { hogarId: string; n: string }[];
+    const porHogar = new Map(conteos.map((c) => [c.hogarId, Number(c.n)]));
+    return filas.map(({ hogar, ...m }) => ({ ...m, hogarNombre: hogar.nombre, miembrosActivos: porHogar.get(m.hogarId) ?? 0 }));
+  },
+
+  /** Todas las membresías del usuario (también retiradas y de hogares inactivos), de la más reciente a la más antigua. */
+  async historialDeUsuario(usuarioId: string): Promise<MembresiaHistorial[]> {
+    const filas = (await MiembroHogar.scope('todos').findAll({
+      where: { usuarioId },
+      attributes: ['porcentajeBps', 'fechaIngreso', 'fechaRetiro', 'estado'],
+      include: [
+        { model: Hogar.scope('todos'), as: 'hogar', required: true, attributes: ['id', 'nombre', 'estado'] },
+        { model: Rol.scope('todos'), as: 'rol', required: true, attributes: ['codigo', 'nombre'] },
+      ],
+      order: [['fechaIngreso', 'DESC']],
+      raw: true,
+      nest: true,
+    })) as unknown as {
+      porcentajeBps: number;
+      fechaIngreso: Date;
+      fechaRetiro: Date | null;
+      estado: number;
+      hogar: { id: string; nombre: string; estado: number };
+      rol: { codigo: string; nombre: string };
+    }[];
+    return filas.map((f) => ({
+      hogar: { id: f.hogar.id, nombre: f.hogar.nombre, activo: f.hogar.estado === ESTADO.ACTIVO },
+      rol: f.rol,
+      porcentajeBps: f.porcentajeBps,
+      fechaIngreso: f.fechaIngreso,
+      fechaRetiro: f.fechaRetiro,
+      activa: f.estado === ESTADO.ACTIVO,
+    }));
+  },
+
   /** Incluye retirados (estado -1): scope 'todos'. */
   async buscar(hogarId: string, usuarioId: string, { transaction }: OpcionesTx = {}) {
     const fila = await MiembroHogar.scope('todos').findOne({

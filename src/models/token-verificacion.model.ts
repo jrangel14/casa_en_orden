@@ -3,7 +3,10 @@ import { columnaEstado, opcionesBase, soloFechaCreacion } from './comun.js';
 
 export type TipoToken = 'VERIFICAR_CORREO' | 'RECUPERAR_CONTRASENA';
 
-/** Tokens de un solo uso (hash con hashToken). */
+/**
+ * Códigos de un solo uso (6 dígitos): solo se guarda HMAC("<id>:<código>") con hashToken (D-52).
+ * Un código nuevo deja el anterior del mismo tipo en estado -1; con 5 intentos fallidos ya no se acepta.
+ */
 export class TokenVerificacion extends Model<InferAttributes<TokenVerificacion>, InferCreationAttributes<TokenVerificacion>> {
   declare id: CreationOptional<string>;
   declare usuarioId: string;
@@ -11,6 +14,8 @@ export class TokenVerificacion extends Model<InferAttributes<TokenVerificacion>,
   declare tokenHash: string;
   declare expiraEn: Date;
   declare usadoEn: CreationOptional<Date | null>;
+  /** Intentos fallidos con este código. */
+  declare intentos: CreationOptional<number>;
   declare fechaCreacion: CreationOptional<Date>;
   declare estado: CreationOptional<number>;
 }
@@ -23,6 +28,7 @@ TokenVerificacion.init(
     tokenHash: { type: DataTypes.TEXT, allowNull: false },
     expiraEn: { type: DataTypes.DATE, allowNull: false },
     usadoEn: DataTypes.DATE,
+    intentos: { type: DataTypes.SMALLINT, allowNull: false, defaultValue: 0 },
     fechaCreacion: DataTypes.DATE,
     estado: columnaEstado,
   },

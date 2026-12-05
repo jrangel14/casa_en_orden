@@ -15,6 +15,7 @@ import {
   crearInvitacionSchema,
   editarHogarSchema,
   editarMiembroSchema,
+  transferirPropiedadSchema,
   hogarParams,
   invitacionParams,
   miembroParams,
@@ -66,6 +67,13 @@ hogar.patch(
   c.editarMiembro,
 );
 hogar.delete('/miembros/:usuarioId', autorizar('miembros.gestionar'), validate({ params: miembroParams }), c.retirarMiembro);
+// miembros.gestionar lo tienen PROPIETARIO y ADMINISTRADOR; el service exige además ser el PROPIETARIO.
+hogar.post(
+  '/transferir-propiedad',
+  autorizar('miembros.gestionar'),
+  validate({ params: hogarParams, body: transferirPropiedadSchema }),
+  c.transferirPropiedad,
+);
 
 // Submódulos del hogar (cada uno con su propio `autorizar` por ruta).
 hogar.use('/categorias', categoriasRoutes);

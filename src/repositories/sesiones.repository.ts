@@ -79,4 +79,11 @@ export const sesionesRepository = {
     );
     return afectadas;
   },
+
+  /** Al eliminar la cuenta: revoca las vigentes y borra IP y dispositivo de TODAS sus sesiones. */
+  async cerrarYAnonimizarDeUsuario(usuarioId: string, { transaction }: OpcionesTx = {}) {
+    const revocadas = await sesionesRepository.revocarTodasDeUsuario(usuarioId, { transaction });
+    await Sesion.scope('todos').update({ ip: null, dispositivo: null }, { where: { usuarioId }, transaction });
+    return revocadas;
+  },
 };

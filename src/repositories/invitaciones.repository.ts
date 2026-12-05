@@ -103,6 +103,15 @@ export const invitacionesRepository = {
     return afectadas > 0;
   },
 
+  /** Revoca todas las invitaciones vigentes que creó un usuario (al eliminar su cuenta). */
+  async revocarDeInvitador(invitadoPorId: string, { transaction }: OpcionesTx = {}) {
+    const [afectadas] = await InvitacionHogar.update(
+      { revocadaEn: fn('now') },
+      { where: { invitadoPorId, ...VIGENTE }, transaction },
+    );
+    return afectadas;
+  },
+
   /**
    * Busca la invitación por código y BLOQUEA su fila (FOR UPDATE) hasta el fin de la transacción:
    * si dos personas usan el mismo código a la vez, la segunda espera y luego la ve ya aceptada.
