@@ -14,7 +14,7 @@ export const correoPrueba = (nombre: string) => `prueba.${nombre.toLowerCase()}.
 /** Registra un usuario y devuelve sus tokens. */
 export async function registrar(api: Cliente, nombre: string): Promise<Usuario> {
   const correo = correoPrueba(nombre);
-  const r = await api('POST', '/auth/registro', { correo, contrasena: CONTRASENA, nombres: nombre });
+  const r = await api('POST', '/auth/registro', { correo, contrasena: CONTRASENA, nombres: nombre, aceptaPoliticaDatos: true });
   expect(r.s, `registro de ${nombre}: ${JSON.stringify(r.j)}`).toBe(201);
   return { id: r.j.perfil.id, nombre, correo, tok: r.j.accessToken, refresh: r.j.refreshToken };
 }

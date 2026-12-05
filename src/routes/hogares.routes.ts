@@ -8,12 +8,14 @@ import categoriasRoutes from './categorias.routes.js';
 import serviciosRoutes from './servicios.routes.js';
 import gastosRoutes from './gastos.routes.js';
 import saldosRoutes from './saldos.routes.js';
+import panelRoutes from './panel.routes.js';
 import liquidacionesRoutes from './liquidaciones.routes.js';
 import {
   crearHogarSchema,
   crearInvitacionSchema,
   editarHogarSchema,
   editarMiembroSchema,
+  transferirPropiedadSchema,
   hogarParams,
   invitacionParams,
   miembroParams,
@@ -65,6 +67,13 @@ hogar.patch(
   c.editarMiembro,
 );
 hogar.delete('/miembros/:usuarioId', autorizar('miembros.gestionar'), validate({ params: miembroParams }), c.retirarMiembro);
+// miembros.gestionar lo tienen PROPIETARIO y ADMINISTRADOR; el service exige además ser el PROPIETARIO.
+hogar.post(
+  '/transferir-propiedad',
+  autorizar('miembros.gestionar'),
+  validate({ params: hogarParams, body: transferirPropiedadSchema }),
+  c.transferirPropiedad,
+);
 
 // Submódulos del hogar (cada uno con su propio `autorizar` por ruta).
 hogar.use('/categorias', categoriasRoutes);
@@ -72,5 +81,6 @@ hogar.use('/servicios-recurrentes', serviciosRoutes);
 hogar.use('/gastos', gastosRoutes);
 hogar.use('/saldos', saldosRoutes);
 hogar.use('/liquidaciones', liquidacionesRoutes);
+hogar.use('/panel', panelRoutes);
 
 export default router;

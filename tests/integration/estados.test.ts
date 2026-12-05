@@ -42,6 +42,6 @@ describe('estados de usuario', () => {
   });
 
   it('registrar de nuevo el correo de un eliminado → 409 (UNIQUE global)', async () => {
-    expect((await api('POST', '/auth/registro', { correo: u.correo, contrasena: CONTRASENA, nombres: 'Otra' })).s).toBe(409);
+    expect((await api('POST', '/auth/registro', { correo: u.correo, contrasena: CONTRASENA, nombres: 'Otra', aceptaPoliticaDatos: true })).s).toBe(409);
   });
 });

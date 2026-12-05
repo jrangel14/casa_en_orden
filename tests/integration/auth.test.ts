@@ -24,8 +24,8 @@ describe('auth: registro, login, /yo, refresh, logout y bloqueo', () => {
   });
 
   it('registro: contraseña sin número o sin letra → 400', async () => {
-    const a = await api('POST', '/auth/registro', { correo, contrasena: 'solamenteletras', nombres: 'X' });
-    const b = await api('POST', '/auth/registro', { correo, contrasena: '12345678', nombres: 'X' });
+    const a = await api('POST', '/auth/registro', { correo, contrasena: 'solamenteletras', nombres: 'X', aceptaPoliticaDatos: true });
+    const b = await api('POST', '/auth/registro', { correo, contrasena: '12345678', nombres: 'X', aceptaPoliticaDatos: true });
     expect(a.s).toBe(400);
     expect(b.s).toBe(400);
     expect(a.j.detalles[0].mensaje).toMatch(/número/);
@@ -33,7 +33,7 @@ describe('auth: registro, login, /yo, refresh, logout y bloqueo', () => {
   });
 
   it('registro → 201 con tokens, expiraEn (~15 min) y refreshExpiraEn (~30 días) en UTC', async () => {
-    const r = await api('POST', '/auth/registro', { correo, contrasena: CONTRASENA, nombres: ' Prueba ', apellidos: 'Auth' });
+    const r = await api('POST', '/auth/registro', { correo, contrasena: CONTRASENA, nombres: ' Prueba ', apellidos: 'Auth', aceptaPoliticaDatos: true });
     reg = r.j;
     expect(r.s).toBe(201);
     expect(Object.keys(r.j).sort()).toEqual(['accessToken', 'expiraEn', 'perfil', 'refreshExpiraEn', 'refreshToken']);
@@ -46,7 +46,7 @@ describe('auth: registro, login, /yo, refresh, logout y bloqueo', () => {
   });
 
   it('registro duplicado (en mayúsculas) → 409', async () => {
-    const r = await api('POST', '/auth/registro', { correo: correo.toUpperCase(), contrasena: CONTRASENA, nombres: 'X' });
+    const r = await api('POST', '/auth/registro', { correo: correo.toUpperCase(), contrasena: CONTRASENA, nombres: 'X', aceptaPoliticaDatos: true });
     expect(r.s).toBe(409);
     expect(r.j.codigo).toBe('CORREO_REGISTRADO');
   });

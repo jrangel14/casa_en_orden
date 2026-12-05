@@ -1,0 +1,19 @@
+# Solo entran package*.json, tsconfig.json y src/ (ver Dockerfile).
+node_modules
+dist
+coverage
+.env
+.env.*
+tests
+docs
+supabase
+.git
+.github
+.claude
+.vscode
+*.md
+*.log
+docker-compose*.yml
+vitest.config.ts
+Dockerfile
+.dockerignore

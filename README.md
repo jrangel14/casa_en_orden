@@ -42,3 +42,13 @@ memoria y se descartan).
 `.github/workflows/ci.yml` corre en cada pull request y push a `develop` y `main` (job `ci`):
 `npm ci` → `npm run typecheck` → `npm audit --audit-level=high --omit=dev` → `npm test`, con un
 servicio `postgres:17` y secretos de prueba generados en la propia corrida.
+
+## Despliegue
+
+Railway (plan Hobby), con el `Dockerfile` y `railway.json` de la raíz: se despliega desde `main` cuando el
+`ci` pasa. Variables, primer despliegue, logs y rollback en [docs/despliegue.md](docs/despliegue.md).
+
+```bash
+docker build -t casa-en-orden-api .
+docker run --rm --env-file .env -e NODE_ENV=production -e PORT=8080 \n  -e CORREO_PROVEEDOR=brevo -e BREVO_API_KEY=clave-falsa -e CORREO_REMITENTE=pruebas@ejemplo.com \n  -p 8080:8080 casa-en-orden-api
+```

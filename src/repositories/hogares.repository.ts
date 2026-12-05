@@ -2,6 +2,7 @@ import { Transaction } from 'sequelize';
 import type { OpcionesTx } from '../db/sequelize.js';
 import { Hogar, MiembroHogar, Rol, VwPermisoMiembro } from '../models/index.js';
 import type { ModoReparto } from '../models/hogar.model.js';
+import { ESTADO } from '../constants/estado.js';
 
 export type HogarDatos = {
   id: string;
@@ -58,6 +59,11 @@ export const hogaresRepository = {
     { transaction }: OpcionesTx = {},
   ) {
     await Hogar.update(cambios, { where: { id: hogarId }, transaction });
+  },
+
+  /** Borrado lógico del hogar (estado -1): p. ej. cuando su único miembro elimina la cuenta. */
+  async inactivar(hogarId: string, { transaction }: OpcionesTx = {}) {
+    await Hogar.update({ estado: ESTADO.INACTIVO }, { where: { id: hogarId }, transaction });
   },
 
   /** Hogares donde el usuario es miembro activo, con su rol y sus permisos. */

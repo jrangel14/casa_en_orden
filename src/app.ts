@@ -2,13 +2,13 @@ import './config/zod.js';
 import type { IncomingMessage } from 'node:http';
 import express from 'express';
 import helmet from 'helmet';
-import cors from 'cors';
 import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import routes from './routes/index.js';
 import { notFound } from './middlewares/not-found.middleware.js';
 import { errorHandler } from './middlewares/error-handler.middleware.js';
+import { corsConLista } from './middlewares/cors.middleware.js';
 
 /** Tope del cuerpo JSON. Los archivos (Excel, fotos de facturas) irán por su propia ruta multipart. */
 export const LIMITE_JSON = '100kb';
@@ -21,7 +21,7 @@ function rutaCompleta(req: IncomingMessage) {
 export function crearApp() {
   const app = express();
 
-  // Proxies de confianza para tomar la IP real de X-Forwarded-For (1 = el de Azure Container Apps).
+  // Proxies de confianza para tomar la IP real de X-Forwarded-For (1 = el proxy del hosting).
   // Con 0 (local, sin proxy) se ignora el encabezado: así el cliente no puede falsear su IP.
   app.set('trust proxy', env.TRUST_PROXY);
 
@@ -41,7 +41,7 @@ export function crearApp() {
     }),
   );
   app.use(helmet());
-  app.use(cors({ origin: env.CORS_ORIGIN }));
+  app.use(corsConLista());
   app.use(express.json({ limit: LIMITE_JSON }));
 
   app.use('/api/v1', routes);
