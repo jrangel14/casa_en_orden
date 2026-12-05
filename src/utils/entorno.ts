@@ -35,3 +35,26 @@ export function leerOrigenes(valor: string | undefined, entorno: Entorno): strin
 export function trustProxyPorDefecto(entorno: Entorno): number {
   return entorno === 'production' ? 1 : 0;
 }
+
+export type ConfigCorreo = {
+  proveedor: 'consola' | 'brevo';
+  brevoApiKey?: string | undefined;
+  remitente?: string | undefined;
+};
+
+/**
+ * Reglas del proveedor de correo (D-53): con "brevo" son obligatorias BREVO_API_KEY y CORREO_REMITENTE;
+ * en producción solo se acepta "brevo" (con "consola" los códigos irían al log y nadie los recibiría).
+ * Devuelve los errores por variable (vacío = válido).
+ */
+export function erroresConfigCorreo(c: ConfigCorreo, entorno: Entorno): Record<string, string[]> {
+  const errores: Record<string, string[]> = {};
+  if (entorno === 'production' && c.proveedor !== 'brevo') {
+    errores.CORREO_PROVEEDOR = ['En producción CORREO_PROVEEDOR debe ser "brevo"'];
+  }
+  if (c.proveedor === 'brevo') {
+    if (!c.brevoApiKey) errores.BREVO_API_KEY = ['BREVO_API_KEY es obligatoria con CORREO_PROVEEDOR=brevo'];
+    if (!c.remitente) errores.CORREO_REMITENTE = ['CORREO_REMITENTE es obligatoria con CORREO_PROVEEDOR=brevo'];
+  }
+  return errores;
+}

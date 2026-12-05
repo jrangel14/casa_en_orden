@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
@@ -37,6 +37,22 @@ export function generarTokenAleatorio(): string {
  */
 export function hashToken(valor: string): string {
   return createHmac('sha256', env.REFRESH_TOKEN_SECRET).update(valor).digest('hex');
+}
+
+/**
+ * Hash de un código de 6 dígitos: HMAC de "<id de la fila>:<código>" (D-52). Con solo un millón de códigos
+ * posibles, el HMAC del código solo se repetiría entre usuarios y chocaría con el UNIQUE de token_hash;
+ * con el id, cada fila tiene su propio hash.
+ */
+export function hashCodigo(tokenId: string, codigo: string): string {
+  return hashToken(`${tokenId}:${codigo}`);
+}
+
+/** Compara el código con el hash guardado en tiempo constante (crypto.timingSafeEqual). */
+export function codigoCoincide(tokenHash: string, tokenId: string, codigo: string): boolean {
+  const esperado = Buffer.from(tokenHash, 'hex');
+  const recibido = Buffer.from(hashCodigo(tokenId, codigo), 'hex');
+  return esperado.length === recibido.length && timingSafeEqual(esperado, recibido);
 }
 
 /** Fecha de expiración del refresh token: ahora + JWT_REFRESH_DAYS. */

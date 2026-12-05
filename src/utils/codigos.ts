@@ -12,3 +12,8 @@ export function generarCodigoInvitacion(): string {
   }
   return codigo;
 }
+
+/** Código numérico de un solo uso (verificar correo, recuperar contraseña): 6 dígitos, puede empezar en 0. */
+export function generarCodigoNumerico(): string {
+  return String(randomInt(0, 1_000_000)).padStart(6, '0');
+}

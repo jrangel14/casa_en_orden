@@ -1,7 +1,8 @@
 # Modelo de datos (Supabase · proyecto CasaEnOrden)
 
 Migraciones aplicadas: `20261128034849_modelo_inicial_mvp` (2026-11-28) y `20261130234832_estado_numerico`
-(2026-11-30). **Pendiente de aplicar en Supabase:** `20261204180000_eliminar_cuenta_politica_datos` (D-50, D-51).
+(2026-11-30). **Pendientes de aplicar en Supabase:** `20261204180000_eliminar_cuenta_politica_datos` (D-50, D-51) y
+`20261204200000_intentos_codigos` (D-52).
 18 tablas, todas con `estado` SMALLINT (1 = activo, -1 = inactivo; CHECK `<tabla>_estado_chk`)
 y RLS activo sin políticas. Ya no existen la columna `activo` ni los enums `estado_usuario` / `estado_miembro`.
 
@@ -22,7 +23,7 @@ Reglas de estado:
 | | `permisos` | id SMALLINT | 17 códigos `modulo.accion` |
 | | `roles_permisos` | (rol_id, permiso_id) | Permisos por rol |
 | | `sesiones` | id | Refresh tokens (hash), rotación con reemplazada_por_id |
-| | `tokens_verificacion` | id | VERIFICAR_CORREO / RECUPERAR_CONTRASENA (hash, un solo uso) |
+| | `tokens_verificacion` | id | Códigos de 6 dígitos VERIFICAR_CORREO (24 h) / RECUPERAR_CONTRASENA (15 min): `token_hash` = HMAC("<id>:<código>"), `expira_en`, `usado_en` (un solo uso), `intentos` (máx. 5). Un código nuevo deja el anterior del mismo tipo en estado -1 (D-52) |
 | | `dispositivos_push` | id | Token Expo por usuario y plataforma |
 | Tenant | `hogares` | id | Nombre, moneda (COP), modo_reparto (IGUAL / PERSONALIZADO) |
 | | `miembros_hogar` | (hogar_id, usuario_id) único | rol_id, porcentaje_bps, fecha_ingreso, fecha_retiro; un solo PROPIETARIO con estado 1 (índice parcial) |

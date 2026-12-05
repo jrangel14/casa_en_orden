@@ -7,7 +7,7 @@ Fuente única del avance del backend. Actualizar la marca y la evidencia al cerr
 Las marcas se basan en archivos y endpoints reales de `src/`, `supabase/migrations`, pruebas y CI, no en
 lo que diga otro documento.
 
-**Última revisión:** 2026-12-04 · **Avance: 19,5 de 22 puntos del MVP (89 %)** — 19 ✅, 1 🟡, 2 ⬜, 2 ➖ (🟡 = ½ punto).
+**Última revisión:** 2026-12-04 · **Avance: 20,5 de 22 puntos del MVP (93 %)** — 20 ✅, 1 🟡, 1 ⬜, 2 ➖ (🟡 = ½ punto).
 
 > **Sobre "se probó":** los puntos ✅ tienen pruebas automáticas: `npm test` corre las unitarias
 > (`tests/unit/`) y las de integración con Supertest (`tests/integration/`: auth, rotación, estados,
@@ -43,7 +43,7 @@ El plan por sprints de [contexto-proyecto.md](contexto-proyecto.md) se correspon
 | 2.1 | Registro, login, refresh con rotación, logout, logout-todo, /yo | ✅ | `POST /auth/registro`, `/login`, `/refresh`, `/logout`, `/logout-todo`, `GET /auth/yo` (`auth.routes.ts`, `auth.service.ts`). Rotación atómica y período de gracia probados con refresh en paralelo |
 | 2.2 | Middlewares autenticar y autorizar | ✅ | `autenticar.middleware.ts` (JWT HS256); `autorizar.middleware.ts` → `permisos.repository.ts`, que cuenta filas del modelo `VwPermisoMiembro` (vista `vw_permisos_miembro`, mismas condiciones que `fn_tiene_permiso`; D-44). Usado en todas las rutas con `:hogarId` (403 si no es miembro o no tiene el permiso) |
 | 2.3 | Rate limit, bloqueo por intentos, redact de logs, esquemas estrictos | ✅ | `limitar-peticiones.middleware.ts` (login, registro, refresh, crear hogar, unirse, invitaciones); bloqueo 5 intentos → 423; `redact` en `logger.ts`; todos los esquemas `z.strictObject`. Auditoría de seguridad C1–C12 aplicada |
-| 2.4 | Verificación de correo y recuperación de contraseña | ⬜ | Solo hay base: modelo `TokenVerificacion` y `hashToken()` en `utils/tokens.ts`. **Falta:** endpoints, generación y consumo de tokens, y proveedor de correo |
+| 2.4 | Verificación de correo y recuperación de contraseña | ✅ | Códigos de 6 dígitos (D-52): `POST /auth/verificar-correo`, `/auth/reenviar-verificacion`, `/auth/olvide-contrasena` (siempre 202, envío en segundo plano) y `/auth/restablecer-contrasena` (revoca sesiones, quita el bloqueo temporal); HMAC por fila comparado en tiempo constante, 5 intentos, 24 h / 15 min, límite por cuenta y por IP (`codigos.service.ts`, `codigos.repository.ts`). El registro envía el código y el perfil trae `correoVerificado`. Correo detrás de una interfaz: consola, Brevo y buzón en memoria para pruebas (`integrations/correo/`, `correo.service.ts`, D-53). Migración `20261204200000_intentos_codigos.sql` (**pendiente de aplicar en Supabase**). Probado en `tests/integration/codigos.test.ts` (19 casos) y `tests/unit/correo.test.ts`. **Falta fuera del código:** cuenta y dominio en Brevo |
 | 2.5 | Eliminar cuenta (requisito de Apple) y aceptación de la política de datos (Ley 1581) | ✅ | `DELETE /usuarios/yo` con la contraseña (mismas reglas de bloqueo que el login; 409 `DEBE_TRANSFERIR_PROPIEDAD` si es propietario de un hogar con más miembros): en una transacción retira de los hogares, cierra los que quedan sin miembros, revoca invitaciones y sesiones y anonimiza usuario y perfil sin tocar gastos ni saldos (`usuarios.service.ts`, D-50). `POST /hogares/:hogarId/transferir-propiedad`. `GET /usuarios/yo/datos` exporta los datos personales. `autenticar` corta al instante a una cuenta eliminada o bloqueada. Registro con `aceptaPoliticaDatos` y versión + fecha guardadas (D-51). Migración `20261204180000_eliminar_cuenta_politica_datos.sql` (**pendiente de aplicar en Supabase**). Probado en `tests/integration/cuenta.test.ts` (22 casos). **Pendiente fuera del código:** el texto de la política antes de la meta B |
 
 ## Fase 3 — Hogar
@@ -82,7 +82,7 @@ El plan por sprints de [contexto-proyecto.md](contexto-proyecto.md) se correspon
 
 | # | Punto | Marca | Evidencia / qué falta |
 |---|---|:-:|---|
-| 7.1 | Pruebas automáticas (Vitest + Supertest) de auth, hogares, gastos y saldos | ✅ | `npm test` = **219 pruebas en verde** (~35 s): proyecto `unit` (54, `tests/unit/`) y proyecto `integracion` (165, `tests/integration/`: `auth`, `rotacion`, `estados`, `seguridad`, `hogares`, `catalogos`, `gastos`, `saldos-liquidaciones`, `panel`, `produccion`, `cuenta`), migradas de las baterías manuales (eliminadas). Contra PostgreSQL 17 desechable (`docker-compose.test.yml`), nunca Supabase (D-45); `tests/setup/` aplica las migraciones y limpia entre archivos; `tests/helpers/` registra usuarios, crea hogares, une miembros y crea servicios y gastos |
+| 7.1 | Pruebas automáticas (Vitest + Supertest) de auth, hogares, gastos y saldos | ✅ | `npm test` = **248 pruebas en verde** (~40 s): proyecto `unit` (63, `tests/unit/`) y proyecto `integracion` (185, `tests/integration/`: `auth`, `rotacion`, `estados`, `seguridad`, `hogares`, `catalogos`, `gastos`, `saldos-liquidaciones`, `panel`, `produccion`, `cuenta`, `codigos`), migradas de las baterías manuales (eliminadas). Contra PostgreSQL 17 desechable (`docker-compose.test.yml`), nunca Supabase (D-45); `tests/setup/` aplica las migraciones y limpia entre archivos; `tests/helpers/` registra usuarios, crea hogares, une miembros y crea servicios y gastos |
 | 7.2 | GitHub Actions: typecheck, pruebas, npm audit | ✅ | `.github/workflows/ci.yml`, job `ci` en PR y push a `develop` y `main`: Node 26 + caché de npm, `npm ci`, servicio `postgres:17` con healthcheck, secretos de prueba generados en la corrida, `typecheck` → `npm audit --audit-level=high --omit=dev` → `npm test`. `npm audit fix` subió `cross-spawn` (crítica); quedan 2 moderadas en `uuid` (vía Sequelize), que no frenan el job. En verde el 2026-12-01 en el PR #1 y en el push a `main`. Recomendado: exigir el check `ci` en la protección de `develop` y `main` |
 | 7.3 | Dockerfile y despliegue en Railway, con secretos fuera del código | 🟡 | `Dockerfile` multi-etapa (`node:26-slim`; final con `NODE_ENV=production`, `npm ci --omit=dev`, solo `dist/`, usuario `node`), `.dockerignore` (sin `.env*`, tests ni docs), `railway.json` (build por Dockerfile, healthcheck `/api/v1/salud`, reinicio `ON_FAILURE`), `PORT` validado en `env.ts`, migraciones fuera del arranque; guía en `docs/despliegue.md` (variables, despliegue desde `main` con *Wait for CI*, logs, rollback) (D-48). **Probado en local** el 2026-12-04 con `docker build` y `docker run --env-file .env -e NODE_ENV=production`: imagen de 412 MB, corre como `node`, sin devDependencies ni `.env` dentro, conecta a Supabase, `/salud` → `{ estado, baseDatos }`, logs JSON sin SQL, apagado ordenado con `docker stop` (código 0). **Falta:** el primer despliegue en Railway |
 | 7.4 | CORS restringido y /salud reducida en producción | ✅ | `CORS_ORIGENES` (lista blanca; vacía en producción, localhost y Expo web en desarrollo) con 403 `ORIGEN_NO_PERMITIDO` para un Origin no permitido y paso libre sin Origin (`cors.middleware.ts`, `utils/entorno.ts`); `TRUST_PROXY` 1 en producción y 0 en local; `redact` de los errores de Sequelize en `logger.ts` (D-49). Probado en `tests/integration/produccion.test.ts` (CORS, preflight, `/salud` reducida, helmet, rate limit, `TRUST_PROXY`, SQL apagado, logs sin datos personales) y `tests/unit/entorno.test.ts`, y en el contenedor local |
@@ -92,24 +92,23 @@ El plan por sprints de [contexto-proyecto.md](contexto-proyecto.md) se correspon
 | Fase | ✅ | 🟡 | ⬜ | ➖ |
 |---|:-:|:-:|:-:|:-:|
 | 1. Base | 3 | 0 | 0 | 0 |
-| 2. Seguridad | 4 | 0 | 1 | 0 |
+| 2. Seguridad | 5 | 0 | 0 | 0 |
 | 3. Hogar | 3 | 0 | 0 | 0 |
 | 4. Catálogos | 2 | 0 | 0 | 0 |
 | 5. Dinero | 4 | 0 | 0 | 1 |
 | 6. Datos y avisos | 0 | 0 | 1 | 1 |
 | 7. Calidad y despliegue | 3 | 1 | 0 | 0 |
-| **Total (24; 22 del MVP)** | **19** | **1** | **2** | **2** |
+| **Total (24; 22 del MVP)** | **20** | **1** | **1** | **2** |
 
-**Avance del MVP:** (19 + 1 × ½) / 22 = 19,5 / 22 = **89 %** (91 % con el primer despliegue en Railway).
+**Avance del MVP:** (20 + 1 × ½) / 22 = 20,5 / 22 = **93 %** (95 % con el primer despliegue en Railway).
 
 ## Siguientes pasos recomendados
 
 1. **6.2 Push y recordatorios de vencimiento**: el último punto funcional del núcleo (`utils/fechas.ts` y
    los modelos ya existen).
-2. **2.4 Verificación de correo y recuperación de contraseña** (requisito para publicar; necesita un
-   proveedor de correo).
-3. **7.3**: aplicar en Supabase la migración `20261204180000_eliminar_cuenta_politica_datos.sql` y hacer el
-   primer despliegue en Railway siguiendo `docs/despliegue.md` (en ese orden: el código nuevo usa sus columnas).
-4. Marcar el check `ci` como obligatorio en la protección de `develop` y `main`.
-5. Limpiar de Supabase los datos que dejaron las baterías manuales (correos `prueba.*@casaenorden.test`):
+2. **7.3**: aplicar en Supabase las migraciones `20261204180000_eliminar_cuenta_politica_datos.sql` y
+   `20261204200000_intentos_codigos.sql`, configurar Brevo y hacer el primer despliegue en Railway siguiendo
+   `docs/despliegue.md` (en ese orden: el código nuevo usa esas columnas).
+3. Marcar el check `ci` como obligatorio en la protección de `develop` y `main`.
+4. Limpiar de Supabase los datos que dejaron las baterías manuales (correos `prueba.*@casaenorden.test`):
    desde ahora las pruebas nunca tocan Supabase.

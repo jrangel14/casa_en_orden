@@ -45,6 +45,10 @@ Railway las inyecta como variables del proceso; la API no lee `.env` en el conte
 | `TRUST_PROXY` | — | **No definirla** (vale 1 en producción) | Saltos de proxy de confianza para tomar la IP real de `X-Forwarded-For` (Railway tiene un proxy delante). Afecta el rate limit y la IP de la auditoría |
 | `CORS_ORIGENES` | — | **No definirla** mientras solo exista la app nativa | Orígenes web permitidos, separados por comas (`https://app.casaenorden.co`). La app nativa no envía `Origin` y siempre pasa; un origen fuera de la lista recibe 403 `ORIGEN_NO_PERMITIDO` |
 | `POLITICA_DATOS_VERSION` | — | Versión publicada de la política (p. ej. `2026-12`) | Se guarda con la fecha cuando alguien se registra (Ley 1581). Al publicar una política nueva, subir la versión |
+| `CORREO_PROVEEDOR` | Sí | `brevo` | En producción solo se acepta `brevo` (con `consola` los códigos irían al log y nadie los recibiría) |
+| `BREVO_API_KEY` | Sí | Clave de la API de Brevo (ver abajo) | Envía los correos con los códigos de verificación y recuperación |
+| `CORREO_REMITENTE` | Sí | Remitente **verificado** en Brevo (p. ej. `no-responder@<tu-dominio>`) | Dirección "De" de los correos |
+| `CORREO_REMITENTE_NOMBRE` | — | `Casa en Orden` | Nombre que ve el destinatario |
 | `LOG_SQL` | — | No definirla | En producción se ignora: el SQL nunca se registra |
 
 Generar cada secreto (uno distinto por variable):
@@ -55,6 +59,24 @@ node -e "console.log(require('crypto').randomBytes(64).toString('base64url'))"
 
 Si la API arranca con una variable inválida, el log muestra `Variables de entorno inválidas: { … }` con el
 nombre y el motivo, y el proceso termina (el healthcheck falla y Railway conserva la versión anterior).
+
+## Correo con Brevo
+
+Los códigos de 6 dígitos (verificar correo y recuperar contraseña) se envían con la API transaccional de
+Brevo (D-53). Antes del primer despliegue:
+
+1. Crear la cuenta en Brevo (el plan gratis alcanza para empezar).
+2. **Senders, Domains & Dedicated IPs → Domains**: agregar el dominio y crear en el DNS los registros que
+   pide (DKIM y DMARC; SPF si aplica). Sin dominio propio, verificar al menos el correo remitente en
+   *Senders*. Con el dominio autenticado los correos no llegan a spam.
+3. **SMTP & API → API Keys → Generate a new API key**: copiarla en `BREVO_API_KEY` en Railway.
+4. `CORREO_REMITENTE` = una dirección de ese dominio o el remitente verificado.
+5. Probar: registrarse desde la app (o `POST /api/v1/auth/registro`) y revisar que llegue el código. En
+   Brevo, *Transactional → Logs* muestra cada envío y su estado.
+
+Si Brevo falla, el registro igual se completa (el usuario puede pedir otro código) y el error queda en
+los logs como `No se pudo enviar el código de verificación…`. En desarrollo, con `CORREO_PROVEEDOR=consola`,
+el código aparece en la terminal: `[correo] Para <correo>: 123456 es tu código…`.
 
 ## Primer despliegue
 
@@ -102,9 +124,11 @@ push a `main`, espera el `ci` en verde, construye la imagen, la arranca y **solo
 
 ```bash
 docker build -t casa-en-orden-api .
-docker run --rm --env-file .env -e NODE_ENV=production -e PORT=8080 -p 8080:8080 casa-en-orden-api
+docker run --rm --env-file .env -e NODE_ENV=production -e PORT=8080 \n  -e CORREO_PROVEEDOR=brevo -e BREVO_API_KEY=clave-falsa -e CORREO_REMITENTE=pruebas@ejemplo.com \n  -p 8080:8080 casa-en-orden-api
 curl localhost:8080/api/v1/salud
 ```
 
 `NODE_ENV=production` se fuerza porque el `.env` local dice `development` y en ese modo el logger usa
-`pino-pretty`, que no está en la imagen (es dependencia de desarrollo). Ojo: así se conecta a la base real.
+`pino-pretty`, que no está en la imagen (es dependencia de desarrollo). Producción exige Brevo: con la clave
+falsa la API arranca, pero los correos fallarán (usa tu clave real para probarlos). Ojo: así se conecta a la
+base real.

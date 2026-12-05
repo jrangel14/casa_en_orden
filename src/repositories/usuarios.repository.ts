@@ -20,6 +20,8 @@ export type PerfilUsuario = {
   id: string;
   correo: string;
   correoVerificadoEn: Date | null;
+  /** correo_verificado_en no es NULL (D-52). Por ahora el login no lo exige. */
+  correoVerificado: boolean;
   nombres: string;
   apellidos: string | null;
   telefono: string | null;
@@ -37,7 +39,7 @@ export type PerfilUsuario = {
 /** Exportación de datos personales (Ley 1581, derecho de consulta). Sin hashes ni tokens. */
 export type DatosPersonales = {
   cuenta: { id: string; correo: string; correoVerificadoEn: Date | null; fechaCreacion: Date; ultimoAcceso: Date | null };
-  perfil: Omit<PerfilUsuario, 'id' | 'correo' | 'correoVerificadoEn' | 'politicaDatos'>;
+  perfil: Omit<PerfilUsuario, 'id' | 'correo' | 'correoVerificadoEn' | 'correoVerificado' | 'politicaDatos'>;
   politicaDatos: PerfilUsuario['politicaDatos'];
   sesionesAbiertas: { dispositivo: string | null; ip: string | null; fechaCreacion: Date; expiraEn: Date }[];
   dispositivosPush: { plataforma: string; ultimoUso: Date; fechaCreacion: Date }[];
@@ -197,6 +199,7 @@ export const usuariosRepository = {
       id,
       correo,
       correoVerificadoEn,
+      correoVerificado: correoVerificadoEn != null,
       nombres: p.nombres,
       apellidos: p.apellidos,
       telefono: p.telefono,
@@ -236,7 +239,7 @@ export const usuariosRepository = {
       }),
       Usuario.findOne({ where: { id: usuarioId }, attributes: [[...AHORA_DB]], raw: true }) as unknown as Promise<{ ahoraDb: Date }>,
     ]);
-    const { id: _id, correo: _c, correoVerificadoEn: _v, politicaDatos, ...datosPerfil } = perfil;
+    const { id: _id, correo: _c, correoVerificadoEn: _v, correoVerificado: _cv, politicaDatos, ...datosPerfil } = perfil;
     return {
       cuenta: {
         id: cuenta.id,
@@ -288,6 +291,26 @@ export const usuariosRepository = {
       { where: { usuarioId }, transaction },
     );
     return true;
+  },
+
+  /** Marca el correo como verificado (hora de la base), solo si aún no lo estaba. */
+  async marcarCorreoVerificado(id: string, { transaction }: OpcionesTx = {}) {
+    await Usuario.update(
+      { correoVerificadoEn: fn('now') as unknown as Date },
+      { where: { id, correoVerificadoEn: null }, transaction },
+    );
+  },
+
+  /**
+   * Contraseña nueva (hash argon2id ya calculado) tras restablecerla: reinicia los intentos y quita el
+   * bloqueo TEMPORAL. El bloqueo indefinido ('infinity', lo pone un administrador) se conserva.
+   */
+  async cambiarContrasena(id: string, contrasenaHash: string, { transaction }: OpcionesTx = {}) {
+    await Usuario.update({ contrasenaHash, intentosFallidos: 0 }, { where: { id }, transaction });
+    await Usuario.update(
+      { bloqueadoHasta: null },
+      { where: { id, bloqueadoHasta: { [Op.ne]: Infinity as unknown as Date } }, transaction },
+    );
   },
 
   /** Dispositivos push y tokens de verificación del usuario quedan inactivos (estado -1). */

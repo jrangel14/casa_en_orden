@@ -39,6 +39,16 @@ export const refreshTokenSchema = z.strictObject({
   refreshToken: z.string().trim().regex(/^[A-Za-z0-9_-]{64}$/, 'refreshToken inválido'),
 });
 
+// Código de 6 dígitos (verificar correo y recuperar contraseña, D-52).
+const codigo = z.string().trim().regex(/^\d{6}$/, 'El código debe tener 6 dígitos');
+
+export const verificarCorreoSchema = z.strictObject({ codigo });
+export const olvideContrasenaSchema = z.strictObject({ correo });
+export const restablecerContrasenaSchema = z.strictObject({ correo, codigo, contrasenaNueva });
+
 export type RegistroEntrada = z.infer<typeof registroSchema>;
+export type VerificarCorreoEntrada = z.infer<typeof verificarCorreoSchema>;
+export type OlvideContrasenaEntrada = z.infer<typeof olvideContrasenaSchema>;
+export type RestablecerContrasenaEntrada = z.infer<typeof restablecerContrasenaSchema>;
 export type LoginEntrada = z.infer<typeof loginSchema>;
 export type RefreshTokenEntrada = z.infer<typeof refreshTokenSchema>;

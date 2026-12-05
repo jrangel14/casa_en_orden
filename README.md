@@ -50,5 +50,5 @@ Railway (plan Hobby), con el `Dockerfile` y `railway.json` de la raíz: se despl
 
 ```bash
 docker build -t casa-en-orden-api .
-docker run --rm --env-file .env -e NODE_ENV=production -e PORT=8080 -p 8080:8080 casa-en-orden-api
+docker run --rm --env-file .env -e NODE_ENV=production -e PORT=8080 \n  -e CORREO_PROVEEDOR=brevo -e BREVO_API_KEY=clave-falsa -e CORREO_REMITENTE=pruebas@ejemplo.com \n  -p 8080:8080 casa-en-orden-api
 ```

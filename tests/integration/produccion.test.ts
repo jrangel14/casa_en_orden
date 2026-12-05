@@ -51,7 +51,14 @@ describe('modo producción (NODE_ENV=production)', () => {
   let ctx: Contexto;
   beforeAll(async () => {
     // TRUST_PROXY sin definir: debe tomar 1 por defecto en producción.
-    ctx = await crearContexto({ NODE_ENV: 'production', TRUST_PROXY: undefined });
+    // Producción exige Brevo (D-53): credenciales falsas; con Vitest el correo siempre va al buzón en memoria.
+    ctx = await crearContexto({
+      NODE_ENV: 'production',
+      TRUST_PROXY: undefined,
+      CORREO_PROVEEDOR: 'brevo',
+      BREVO_API_KEY: 'clave-falsa-de-pruebas',
+      CORREO_REMITENTE: 'no-responder@casaenorden.test',
+    });
   });
   afterAll(() => ctx.cerrar());
 
@@ -87,6 +94,11 @@ describe('modo producción (NODE_ENV=production)', () => {
     expect(ctx.app.get('trust proxy fn')('10.0.0.1', 0)).toBe(true); // confía en el primer salto
     expect(sequelize.options.logging).toBe(false);
     expect(logger.level).toBe('info');
+  });
+
+  it('aunque el entorno sea producción con Brevo, bajo Vitest el correo va al buzón en memoria', async () => {
+    const { correoService } = await import('../../src/services/correo.service.js');
+    expect(correoService.proveedor).toBe('memoria');
   });
 
   it('los errores de Sequelize no escriben SQL, parámetros ni el detalle de Postgres en el log', async () => {
