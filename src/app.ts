@@ -2,13 +2,13 @@ import './config/zod.js';
 import type { IncomingMessage } from 'node:http';
 import express from 'express';
 import helmet from 'helmet';
-import cors from 'cors';
 import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import routes from './routes/index.js';
 import { notFound } from './middlewares/not-found.middleware.js';
 import { errorHandler } from './middlewares/error-handler.middleware.js';
+import { corsConLista } from './middlewares/cors.middleware.js';
 
 /** Tope del cuerpo JSON. Los archivos (Excel, fotos de facturas) irán por su propia ruta multipart. */
 export const LIMITE_JSON = '100kb';
@@ -41,7 +41,7 @@ export function crearApp() {
     }),
   );
   app.use(helmet());
-  app.use(cors({ origin: env.CORS_ORIGIN }));
+  app.use(corsConLista());
   app.use(express.json({ limit: LIMITE_JSON }));
 
   app.use('/api/v1', routes);

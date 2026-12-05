@@ -7,7 +7,7 @@ Fuente única del avance del backend. Actualizar la marca y la evidencia al cerr
 Las marcas se basan en archivos y endpoints reales de `src/`, `supabase/migrations`, pruebas y CI, no en
 lo que diga otro documento.
 
-**Última revisión:** 2026-12-04 · **Avance: 17,5 de 22 puntos del MVP (80 %)** — 17 ✅, 1 🟡, 4 ⬜, 2 ➖ (🟡 = ½ punto).
+**Última revisión:** 2026-12-04 · **Avance: 18,5 de 22 puntos del MVP (84 %)** — 18 ✅, 1 🟡, 3 ⬜, 2 ➖ (🟡 = ½ punto).
 
 > **Sobre "se probó":** los puntos ✅ tienen pruebas automáticas: `npm test` corre las unitarias
 > (`tests/unit/`) y las de integración con Supertest (`tests/integration/`: auth, rotación, estados,
@@ -82,10 +82,10 @@ El plan por sprints de [contexto-proyecto.md](contexto-proyecto.md) se correspon
 
 | # | Punto | Marca | Evidencia / qué falta |
 |---|---|:-:|---|
-| 7.1 | Pruebas automáticas (Vitest + Supertest) de auth, hogares, gastos y saldos | ✅ | `npm test` = **182 pruebas en verde** (~30 s): proyecto `unit` (49, `tests/unit/`) y proyecto `integracion` (133, `tests/integration/`: `auth`, `rotacion`, `estados`, `seguridad`, `hogares`, `catalogos`, `gastos`, `saldos-liquidaciones`, `panel`), migradas de las baterías manuales (eliminadas). Contra PostgreSQL 17 desechable (`docker-compose.test.yml`), nunca Supabase (D-45); `tests/setup/` aplica las migraciones y limpia entre archivos; `tests/helpers/` registra usuarios, crea hogares, une miembros y crea servicios y gastos |
+| 7.1 | Pruebas automáticas (Vitest + Supertest) de auth, hogares, gastos y saldos | ✅ | `npm test` = **197 pruebas en verde** (~30 s): proyecto `unit` (54, `tests/unit/`) y proyecto `integracion` (143, `tests/integration/`: `auth`, `rotacion`, `estados`, `seguridad`, `hogares`, `catalogos`, `gastos`, `saldos-liquidaciones`, `panel`, `produccion`), migradas de las baterías manuales (eliminadas). Contra PostgreSQL 17 desechable (`docker-compose.test.yml`), nunca Supabase (D-45); `tests/setup/` aplica las migraciones y limpia entre archivos; `tests/helpers/` registra usuarios, crea hogares, une miembros y crea servicios y gastos |
 | 7.2 | GitHub Actions: typecheck, pruebas, npm audit | ✅ | `.github/workflows/ci.yml`, job `ci` en PR y push a `develop` y `main`: Node 26 + caché de npm, `npm ci`, servicio `postgres:17` con healthcheck, secretos de prueba generados en la corrida, `typecheck` → `npm audit --audit-level=high --omit=dev` → `npm test`. `npm audit fix` subió `cross-spawn` (crítica); quedan 2 moderadas en `uuid` (vía Sequelize), que no frenan el job. En verde el 2026-12-01 en el PR #1 y en el push a `main`. Recomendado: exigir el check `ci` en la protección de `develop` y `main` |
-| 7.3 | Dockerfile y despliegue en el hosting (pendiente: Railway o Render), con secretos fuera del código | ⬜ | No hay `Dockerfile`. Los secretos están en `.env` (ignorado por `.gitignore`); `npm run build` y `npm start` funcionan |
-| 7.4 | CORS restringido y /salud reducida en producción | 🟡 | `/salud` ya responde solo `{ estado, baseDatos }` con `NODE_ENV=production` (`salud.service.ts`, probado). **Falta:** CORS sigue con `CORS_ORIGIN=*` (`app.ts`, `env.ts`) |
+| 7.3 | Dockerfile y despliegue en Railway, con secretos fuera del código | 🟡 | `Dockerfile` multi-etapa (`node:26-slim`; final con `NODE_ENV=production`, `npm ci --omit=dev`, solo `dist/`, usuario `node`), `.dockerignore` (sin `.env*`, tests ni docs), `railway.json` (build por Dockerfile, healthcheck `/api/v1/salud`, reinicio `ON_FAILURE`), `PORT` validado en `env.ts`, migraciones fuera del arranque; guía en `docs/despliegue.md` (variables, despliegue desde `main` con *Wait for CI*, logs, rollback) (D-48). **Probado en local** el 2026-12-04 con `docker build` y `docker run --env-file .env -e NODE_ENV=production`: imagen de 412 MB, corre como `node`, sin devDependencies ni `.env` dentro, conecta a Supabase, `/salud` → `{ estado, baseDatos }`, logs JSON sin SQL, apagado ordenado con `docker stop` (código 0). **Falta:** el primer despliegue en Railway |
+| 7.4 | CORS restringido y /salud reducida en producción | ✅ | `CORS_ORIGENES` (lista blanca; vacía en producción, localhost y Expo web en desarrollo) con 403 `ORIGEN_NO_PERMITIDO` para un Origin no permitido y paso libre sin Origin (`cors.middleware.ts`, `utils/entorno.ts`); `TRUST_PROXY` 1 en producción y 0 en local; `redact` de los errores de Sequelize en `logger.ts` (D-49). Probado en `tests/integration/produccion.test.ts` (CORS, preflight, `/salud` reducida, helmet, rate limit, `TRUST_PROXY`, SQL apagado, logs sin datos personales) y `tests/unit/entorno.test.ts`, y en el contenedor local |
 
 ## Resumen
 
@@ -97,10 +97,10 @@ El plan por sprints de [contexto-proyecto.md](contexto-proyecto.md) se correspon
 | 4. Catálogos | 2 | 0 | 0 | 0 |
 | 5. Dinero | 4 | 0 | 0 | 1 |
 | 6. Datos y avisos | 0 | 0 | 1 | 1 |
-| 7. Calidad y despliegue | 2 | 1 | 1 | 0 |
-| **Total (24; 22 del MVP)** | **17** | **1** | **4** | **2** |
+| 7. Calidad y despliegue | 3 | 1 | 0 | 0 |
+| **Total (24; 22 del MVP)** | **18** | **1** | **3** | **2** |
 
-**Avance del MVP:** (17 + 1 × ½) / 22 = 17,5 / 22 = **80 %**.
+**Avance del MVP:** (18 + 1 × ½) / 22 = 18,5 / 22 = **84 %** (86 % con el primer despliegue en Railway).
 
 ## Siguientes pasos recomendados
 
@@ -108,7 +108,7 @@ El plan por sprints de [contexto-proyecto.md](contexto-proyecto.md) se correspon
    los modelos ya existen).
 2. **2.4 Verificación de correo y recuperación de contraseña** y **2.5 Eliminar cuenta + política de datos**
    (requisitos para publicar).
-3. **7.3 Despliegue** (hosting pendiente: Railway o Render) y **7.4 CORS restringido**.
+3. **7.3**: primer despliegue en Railway siguiendo `docs/despliegue.md`.
 4. Marcar el check `ci` como obligatorio en la protección de `develop` y `main`.
 5. Limpiar de Supabase los datos que dejaron las baterías manuales (correos `prueba.*@casaenorden.test`):
    desde ahora las pruebas nunca tocan Supabase.
