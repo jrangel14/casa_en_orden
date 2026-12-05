@@ -131,8 +131,8 @@ Resumen al 2026-12-04: **93 % del MVP** (20 ✅, 1 🟡, 1 ⬜ de 22; pasaron a 
 D-18, y la foto de la factura, D-46). Hechas: base, seguridad de sesión (incluidas verificación de correo y
 recuperación de contraseña con códigos, D-52/D-53), hogares, catálogos, gastos con reparto, saldos y
 liquidaciones, panel, eliminar cuenta y política de datos (D-50/D-51), pruebas automáticas (248), CI en verde
-y endurecimiento para producción (D-49). Pendientes de aplicar en Supabase: `20261204180000_…` y
-`20261204200000_…`; luego Brevo y el primer despliegue en Railway (7.3). Siguiente: push y recordatorios (6.2).
+y endurecimiento para producción (D-49). Migraciones al día en Supabase (las 4, la última
+`20261205021338_intentos_codigos`). Falta Brevo y el primer despliegue en Railway (7.3). Siguiente: push y recordatorios (6.2).
 
 ## Pruebas
 

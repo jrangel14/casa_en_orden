@@ -1,8 +1,8 @@
 # Modelo de datos (Supabase · proyecto CasaEnOrden)
 
-Migraciones aplicadas: `20261128034849_modelo_inicial_mvp` (2026-11-28) y `20261130234832_estado_numerico`
-(2026-11-30). **Pendientes de aplicar en Supabase:** `20261204180000_eliminar_cuenta_politica_datos` (D-50, D-51) y
-`20261204200000_intentos_codigos` (D-52).
+Migraciones aplicadas: `20261128034849_modelo_inicial_mvp` (2026-11-28), `20261130234832_estado_numerico`
+(2026-11-30), `20261205021334_eliminar_cuenta_politica_datos` (D-50, D-51) y `20261205021338_intentos_codigos`
+(D-52), ambas el 2026-12-04.
 18 tablas, todas con `estado` SMALLINT (1 = activo, -1 = inactivo; CHECK `<tabla>_estado_chk`)
 y RLS activo sin políticas. Ya no existen la columna `activo` ni los enums `estado_usuario` / `estado_miembro`.
 
